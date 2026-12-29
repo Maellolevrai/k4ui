@@ -1,0 +1,13 @@
+{
+	"items": [
+	{
+		"name": "k4ui",
+		"priority": 0,
+		"items": [
+		{ "name": "Installer / mettre à jour k4ui", "priority": 1, "action": "./k4ui.sh", "params": "install", "exitmenu": false, "refresh": false, "internal": "status Installation de k4ui . . ." },
+		{ "name": "Désinstaller k4ui (remettre Revive)", "priority": 2, "action": "./k4ui.sh", "params": "remove", "exitmenu": false, "refresh": false, "internal": "status Retour à Revive . . ." },
+		{ "name": "État de k4ui", "priority": 3, "action": "./k4ui.sh", "params": "status", "exitmenu": false, "refresh": false }
+		]
+	}
+	]
+}

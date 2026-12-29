@@ -1,0 +1,20 @@
+# Chaîne de compilation locale (voir .tools/setup.sh)
+.tools/*
+!.tools/setup.sh
+
+# Résultats de compilation
+kindle/ui/build-kindle/
+kindle/ui/build/
+
+# Fichiers créés sur la Kindle
+kindle/usb/k4ui/k4ui.save
+kindle/usb/k4ui/k4ui.log
+kindle/usb/k4ui/k4ui.log.prev
+kindle/usb/k4ui/library/
+kindle/usb/k4ui/wallpapers/
+
+# Divers
+*.o
+*.a
+*.exe
+*.log
