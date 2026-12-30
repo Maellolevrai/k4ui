@@ -87,8 +87,20 @@ static int g_clock_synced;
 static int g_clock_tries;
 static int g_clock_need_sync = 1;
 
+static void usb_msg(const char *fmt, ...);
+static int g_log_mem; /* while the USB export is active: keep log lines in RAM */
+
 static void klog(const char *fmt, ...)
 {
+    if (g_log_mem) {
+        char line[300];
+        va_list ap;
+        va_start(ap, fmt);
+        vsnprintf(line, sizeof(line), fmt, ap);
+        va_end(ap);
+        usb_msg("%s", line);
+        return;
+    }
     FILE *f = fopen(LOG_FILE, "a");
     if (!f)
         return;
@@ -2445,7 +2457,7 @@ static int usb_iface_down(void)
 
 /* ---- USB transfer to a PC (drive mode) ---------------------------------- */
 
-static char g_usb_msgs[3072];
+static char g_usb_msgs[8192];
 
 static void usb_msg(const char *fmt, ...)
 {
@@ -2640,19 +2652,63 @@ static int usb_writable_lun(char *out, size_t n)
 }
 
 static int usb_read_first_line(const char *path, char *out, size_t n);
+static int usb_write_str(const char *path, const char *s);
+static int usb_userstore_dev(char *out, size_t n);
 
-/* Asks volumd for the mass-storage export (same call as Kindle 4 USBNetwork).
- * Returns 1 when volumd has loaded the gadget and set the backing file. */
+/* True when the gadget LUN has a backing file (it is what the PC sees). */
+static int usb_lun_exported(const char *lun, char *cur, size_t curn)
+{
+    cur[0] = '\0';
+    if (!lun || !lun[0])
+        return 0;
+    usb_read_first_line(lun, cur, curn);
+    return cur[0] != '\0';
+}
+
+/* Makes sure the gadget LUN exports the user partition. Some kernels leave the
+ * "file" attribute empty: it is then set here to the image backing the loop
+ * device of /mnt/base-us, or to that loop/block device itself. */
+static int usb_lun_back(char *lun, size_t lunn, char *cur, size_t curn)
+{
+    lun[0] = '\0';
+    if (usb_find_lun(lun, lunn) && usb_lun_exported(lun, cur, curn))
+        return 1;
+    char dev[300] = "";
+    if (!usb_userstore_dev(dev, sizeof(dev))) {
+        usb_msg("userstore not found");
+        return 0;
+    }
+    if (!lun[0] && !usb_find_lun(lun, lunn)) {
+        usb_msg("lun not found");
+        return 0;
+    }
+    if (access(lun, W_OK) != 0) {
+        usb_msg("lun not writable: %s", strerror(errno));
+        return 0;
+    }
+    int rc = usb_write_str(lun, dev);
+    usb_msg("set %s -> %s rc=%d", dev, lun, rc);
+    for (int i = 0; i < 10; i++) {
+        if (usb_lun_exported(lun, cur, curn))
+            return 1;
+        usleep(200000);
+    }
+    usb_msg("backing refused: %s", strerror(errno));
+    return 0;
+}
+
+/* Exports the user store through the mass-storage gadget. First asks volumd
+ * (same call as Kindle 4 USBNetwork) to load g_file_storage; if the kernel
+ * leaves the LUN without a backing file, or if volumd does nothing, the backing
+ * file is set directly and, as a last resort, g_file_storage is loaded here.
+ * Returns 1 when the LUN exports a file. */
 static int usb_ensure_storage(pid_t *volumd_stopped)
 {
-    (void)volumd_stopped;
-    char lun[256], cur[300];
-    if (usb_find_lun(lun, sizeof(lun))) {
-        usb_read_first_line(lun, cur, sizeof(cur));
-        if (cur[0]) {
-            klog("usb: export already active: %s -> %s", lun, cur);
-            return 1;
-        }
+    *volumd_stopped = 0;
+    char lun[256] = "", cur[300] = "";
+    if (usb_lun_back(lun, sizeof(lun), cur, sizeof(cur))) {
+        usb_msg("export already active: %s -> %s", lun, cur);
+        return 1;
     }
     klog("usb: no export (ether=%d storage=%d), asking volumd", usb_module_loaded("g_ether"),
          usb_module_loaded("g_file_storage"));
@@ -2661,12 +2717,21 @@ static int usb_ensure_storage(pid_t *volumd_stopped)
     char *prop[] = {"/usr/bin/lipc-set-prop", "-i", "com.lab126.volumd", "useUsbForNetwork", "0", NULL};
     int rc = run_argv_to(prop, 15000);
     klog("usb: volumd useUsbForNetwork 0 rc=%d", rc);
+    int tried = 0;
     for (int i = 0; i < 50; i++) {
+        lun[0] = '\0';
         if (usb_find_lun(lun, sizeof(lun))) {
-            usb_read_first_line(lun, cur, sizeof(cur));
-            if (cur[0]) {
-                klog("usb: exported after %.1fs: %s -> %s", (double)i * 0.4, lun, cur);
+            if (usb_lun_exported(lun, cur, sizeof(cur))) {
+                usb_msg("exported after %.1fs: %s -> %s", (double)i * 0.4, lun, cur);
                 return 1;
+            }
+            if (!tried && i >= 2) {
+                tried = 1;
+                lun[0] = '\0';
+                if (usb_lun_back(lun, sizeof(lun), cur, sizeof(cur))) {
+                    usb_msg("backing set after %.1fs: %s -> %s", (double)i * 0.4, lun, cur);
+                    return 1;
+                }
             }
         }
         if (i % 10 == 9)
@@ -2674,8 +2739,27 @@ static int usb_ensure_storage(pid_t *volumd_stopped)
                  usb_module_loaded("g_file_storage"));
         usleep(400000);
     }
-    klog("usb: volumd did not export");
+    klog("usb: volumd did not export; direct load");
     usb_log_state("after");
+    {
+        pid_t vp = proc_pid_by_name("volumd");
+        if (vp > 0) {
+            kill(vp, SIGSTOP);
+            *volumd_stopped = vp;
+        }
+        usb_rmmod("g_ether");
+        usb_rmmod("g_file_storage");
+        int mrc = usb_modprobe_storage();
+        klog("usb: modprobe g_file_storage removable=y rc=%d", mrc);
+        lun[0] = '\0';
+        for (int i = 0; i < 25 && !usb_find_lun(lun, sizeof(lun)); i++)
+            usleep(200000);
+        if (usb_lun_back(lun, sizeof(lun), cur, sizeof(cur))) {
+            usb_msg("direct export: %s -> %s", lun, cur);
+            return 1;
+        }
+    }
+    klog("usb: no mass storage export");
     return 0;
 }
 
@@ -2728,25 +2812,54 @@ static int usb_mount_info(const char *mp, char *src, size_t sn, char *fst, size_
     return ok;
 }
 
-/* Block device or file that holds the user partition. */
+/* File or block device exported to the PC as the Kindle drive. The user store
+ * is the FAT image mounted at /mnt/base-us (fsp shows it case-insensitively
+ * at /mnt/us); when it comes from a loop device, the gadget wants the image
+ * file behind it, else the loop device (or block device) itself. */
 static int usb_userstore_dev(char *out, size_t n)
 {
     char src[256], fst[64];
-    if (!usb_mount_info("/mnt/us", src, sizeof(src), fst, sizeof(fst))) {
-        if (!usb_mount_info("/mnt/base-us", src, sizeof(src), fst, sizeof(fst)))
+    if (!usb_mount_info("/mnt/base-us", src, sizeof(src), fst, sizeof(fst))) {
+        if (!usb_mount_info("/mnt/us", src, sizeof(src), fst, sizeof(fst)))
             return 0;
     }
     if (!strncmp(src, "/dev/loop", 9)) {
-        char p[128], back[256];
-        snprintf(p, sizeof(p), "/sys/block/%s/loop/backing_file", src + 5);
-        if (!usb_read_first_line(p, back, sizeof(back)) || back[0] != '/')
-            return 0;
-        snprintf(src, sizeof(src), "%s", back);
+        /* The mounted loop device itself is the exact user store: export it. */
+        if (access(src, F_OK) == 0) {
+            snprintf(out, n, "%s", src);
+            return 1;
+        }
+        /* /dev/loop/0 or /dev/loop0 -> sysfs block name loop0 */
+        char bname[64], p[128], back[300];
+        size_t o = 0;
+        for (const char *s = src + 5; *s && o + 1 < sizeof(bname); s++)
+            if (*s != '/')
+                bname[o++] = *s;
+        bname[o] = '\0';
+        snprintf(p, sizeof(p), "/sys/block/%s/loop/backing_file", bname);
+        if (usb_read_first_line(p, back, sizeof(back)) && back[0]) {
+            if (back[0] == '/')
+                snprintf(out, n, "%s", back);
+            else
+                snprintf(out, n, "/%s", back);
+            if (out[0] && access(out, F_OK) == 0) {
+                usb_msg("loop backing %s", out);
+                return 1;
+            }
+            usb_msg("loop backing '%s' not found", out);
+        } else {
+            usb_msg("cannot read %s: %s", p, strerror(errno));
+        }
+        if (access(src, F_OK) == 0) {
+            snprintf(out, n, "%s", src);
+            return 1;
+        }
+        return 0;
     }
     if (strncmp(src, "/dev/", 5) != 0)
         return 0;
     snprintf(out, n, "%s", src);
-    return 1;
+    return access(out, F_OK) == 0;
 }
 
 /* The gadget "connected" flag tells a computer from a charger. known=0 when
@@ -2853,6 +2966,8 @@ static void usb_mode_run(void)
     if (!g_gfx)
         return;
     g_usb_msgs[0] = '\0';
+    g_log_mem = 1; /* nothing may write to /mnt/us while the PC sees it */
+    sync();
     usb_draw_screen(0);
     usb_msg("enter");
     pid_t vpid = 0;
@@ -2879,11 +2994,10 @@ static void usb_mode_run(void)
             usb_msg("removable=%s", rem);
         }
     }
-    klog("usb: enter lun=%s export=%s ok=%d", have ? lun : "none", cur0[0] ? cur0 : "none", ok);
+    usb_msg("lun=%s export=%s ok=%d", have ? lun : "none", cur0[0] ? cur0 : "none", ok);
     if (ok) {
         char *ps[] = {"/usr/bin/lipc-set-prop", "com.lab126.powerd", "preventScreenSaver", "1", NULL};
         run_argv_to(ps, 5000);
-        sync();
     }
     int ejected = 0;
     if (ok) {
@@ -2939,6 +3053,7 @@ static void usb_mode_run(void)
     char *ps0[] = {"/usr/bin/lipc-set-prop", "com.lab126.powerd", "preventScreenSaver", "0", NULL};
     run_argv_to(ps0, 5000);
     usb_msg("end ok=%d eject=%d", ok, ejected);
+    g_log_mem = 0;
     {
         char *m = g_usb_msgs, *e;
         while (m && (e = strchr(m, '\n')) != NULL) {

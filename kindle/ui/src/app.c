@@ -637,7 +637,7 @@ struct App {
     int zl_list;   /* 0 = most popular books, 1 = search results */
     int zl_mode;   /* 0 = list, 1 = book detail, 2 = login form */
     int zl_menu, zl_menu_sel;
-    int zl_sel, zl_top, zl_detail_sel, zl_desc_top;
+    int zl_sel, zl_top, zl_detail_sel, zl_desc_top; /* zl_sel = -1: search bar of the online library */
     int zl_loaded;
     int zl_err;         /* 0 ok, 1 network/server error, 2 no result */
     int zl_pending_dl;  /* download to start once the login succeeds */
@@ -5686,6 +5686,8 @@ static void kbd_open(App *a, int target)
     }
     else if (target == 22)
         snprintf(a->kbd_buf, sizeof(a->kbd_buf), "%s", a->lib_query);
+    else if (target == 16)
+        snprintf(a->kbd_buf, sizeof(a->kbd_buf), "%s", a->zl_list ? a->zl_query : "");
     else if ((target >= 4 && target <= 6) || (target >= 8 && target <= 19))
         a->kbd_buf[0] = '\0';
     else if (a->folder_target >= 0)
@@ -13369,7 +13371,7 @@ static void draw_kbd(App *a, Gfx *g)
                      a->kbd_target == 15 ? "Titre de la tâche" :
                      a->kbd_target == 20 ? "Titre du livre" :
                      a->kbd_target == 21 ? "Nom de l’auteur" :
-                     a->kbd_target == 22 ? "Rechercher un livre" :
+                     a->kbd_target == 16 || a->kbd_target == 22 ? "Rechercher un livre" :
                                            "Nom du dossier"));
     gfx_frame(g, 20, 478, 560, 40, 2, t->ink);
     char shown[100];
@@ -20344,7 +20346,7 @@ static void draw_library_online(App *a, Gfx *g)
     draw_heading_plain(a, g, "Bibliothèque", sub);
     gfx_fill(g, 0, CONTENT_TOP, SCREEN_W, CONTENT_H, t->bg);
     int sy = 150, sh = 42;
-    int sfocus = a->kbd && a->kbd_target == 16;
+    int sfocus = a->zl_sel < 0 || (a->kbd && a->kbd_target == 16);
     if (sfocus)
         draw_round_rect(g, 20, sy, 560, sh, 9, 2, t->sel_bg, t->sel_bg);
     else
@@ -20480,17 +20482,27 @@ static void key_library_online(App *a, Key k)
         return;
     }
     if (k == KEY_UP) {
-        if (a->zl_sel > 0)
+        if (a->zl_sel > 0) {
             a->zl_sel--;
-        if (a->zl_sel < a->zl_top)
-            a->zl_top = a->zl_sel;
+            if (a->zl_sel < a->zl_top)
+                a->zl_top = a->zl_sel;
+        } else {
+            a->zl_sel = -1; /* top of the list: the search bar */
+        }
     } else if (k == KEY_DOWN) {
-        if (a->zl_sel + 1 < zl_n)
-            a->zl_sel++;
-        if (a->zl_sel >= a->zl_top + ZL_VIS)
-            a->zl_top = a->zl_sel - ZL_VIS + 1;
+        if (a->zl_sel < 0) {
+            a->zl_sel = 0; /* search bar -> first book */
+            a->zl_top = 0;
+        } else {
+            if (a->zl_sel + 1 < zl_n)
+                a->zl_sel++;
+            if (a->zl_sel >= a->zl_top + ZL_VIS)
+                a->zl_top = a->zl_sel - ZL_VIS + 1;
+        }
     } else if (k == KEY_SELECT) {
-        if (zl_n > 0)
+        if (a->zl_sel < 0)
+            kbd_open(a, 16); /* search bar: type a title or an author */
+        else if (zl_n > 0)
             zl_open_detail(a);
     } else if (k == KEY_MENU) {
         a->zl_menu = 1;
@@ -20502,6 +20514,8 @@ static void key_library_online(App *a, Key k)
             a->zl_list = 0;
             a->zl_loaded = 0;
             zl_refresh_list(a);
+        } else if (a->zl_sel < 0) {
+            a->zl_sel = 0;
         }
     }
 }

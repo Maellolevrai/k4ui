@@ -40,6 +40,8 @@ k4ui utilise aussi les polices et le certificat HTTPS fournis par **KOReader**.
 
 **Bibliothèque en ligne (Z-Library)**
 - Recherche et téléchargement de livres EPUB/TXT avec son propre compte Z-Library.
+- La barre « Rechercher un livre » en haut de la liste s'atteint avec la flèche Haut
+  depuis le premier livre (ou Menu → Rechercher) ; Select ouvre le clavier.
 - Les fichiers arrivent dans `/mnt/us/k4ui/library/`.
 - Service tiers : il faut un compte, et l'accès dépend du pays et de la légalité locale.
   k4ui n'héberge aucun livre.
@@ -129,8 +131,8 @@ de la page Releases, de l'extraire, puis de copier les dossiers `k4ui` et `exten
 la racine de la Kindle (accepter de remplacer). Sinon, recopier les deux dossiers du
 dépôt (étape 2). Puis KUAL → k4ui → « Installer / mettre à jour k4ui », et redémarrer.
 
-**Vérifier la version installée** : Réglages → À propos → « Numéro de build » (1.1.0
-pour cette version) et première ligne de `/mnt/us/k4ui/k4ui.log` (`k4ui start 1.1.0`).
+**Vérifier la version installée** : Réglages → À propos → « Numéro de build » (1.2.0
+pour cette version) et première ligne de `/mnt/us/k4ui/k4ui.log` (`k4ui start 1.2.0`).
 
 **Après une mise à jour de Revive** (« Revive → Install or update » ou copie USB) :
 relancer KUAL → k4ui → « Installer / mettre à jour k4ui », puis redémarrer. Revive
@@ -164,9 +166,12 @@ réécrit `revive/bin/home` à chaque installation.
 
 ## Limites connues
 
-- **Transfert USB vers le PC** : l'entrée existe dans Réglages → Connectivité, mais le
-  mode disque ne fonctionne pas encore de façon fiable. Pour copier des fichiers,
-  passer par l'interface Amazon (câble USB) ou par SSH/Wi-Fi.
+- **Transfert USB vers le PC** : Réglages → Connectivité → « Transfert USB (PC) »,
+  puis brancher le câble : la Kindle apparaît sur le PC comme lecteur USB (« Kindle »).
+  Copier les fichiers, éjecter le lecteur sur le PC, puis appuyer sur Retour (ou
+  débrancher) : k4ui redémarre et voit les nouveaux livres. Si l'export échoue, un
+  écran de diagnostic s'affiche et le journal `/mnt/us/k4ui/k4ui.log` (lignes `usb:`)
+  donne la cause ; l'interface Amazon reste un dépannage possible.
 - Entrées de menu sans effet pour l'instant : Cloud, Éteindre, réinitialisation d'usine,
   mise à jour système, sauvegarde, restauration, nettoyage du stockage, journaux.
 - Formats non pris en charge dans k4ui : PDF, FB2, DJVU et CBZ (ces fichiers sont
