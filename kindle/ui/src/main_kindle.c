@@ -3366,6 +3366,65 @@ static int is_image_name(const char *name)
     return dot && (!strcasecmp(dot, ".png") || !strcasecmp(dot, ".jpg") || !strcasecmp(dot, ".jpeg"));
 }
 
+/* Old Revive wallpapers replaced by the ReaderBackdrop pack (k4ui 1.3.2).
+ * They are removed at start so only the new gallery stays in the folder; the
+ * list holds the exact names of the former pack (plus the extra images that
+ * shipped with the k4ui simulator set). Revive's rotation leftovers
+ * (zzz-000000001.png ...) are removed too. */
+static const char *const OBSOLETE_WALLPAPERS[] = {
+    "black-cat-reading.png", "calvin-hobbes.png", "cat-on-books.png",
+    "coco-reflection.png", "constellation-01-andromeda.png", "constellation-18-cassiopeia.png",
+    "constellation-31-cygnus.png", "constellation-34-draco.png", "constellation-52-lyra.png",
+    "constellation-60-orion.png", "constellation-62-pegasus.png", "constellation-83-ursa-major.png",
+    "dont-panic.png", "ghibli-blend.png", "girl-reading.png", "hitori-kanako.png",
+    "kanagawa-wave.png", "kira-bambooSketch.png", "kira-bear.png", "kira-lily.png",
+    "kira-mapleLeaf.png", "kira-mountains.png", "kira-owl.png", "kira-penguin.png",
+    "library-book-selection.png", "lighthugger.png", "looking-glass.png", "lost-in-a-book.png",
+    "magic-001-ancestral-recall.png", "magic-004-avacyn-angel-of-hope.png",
+    "magic-009-black-lotus.png", "magic-054-mox-emerald.png", "magic-072-shivan-dragon.png",
+    "manga-cat.png", "me-and-my-cat.png", "octocat-0.png", "pokemon-004-charmander.png",
+    "pokemon-006-charizard.png", "pokemon-025-pikachu.png", "pokemon-094-gengar.png",
+    "pokemon-131-lapras.png", "pokemon-133-eevee.png", "pokemon-143-snorlax.png",
+    "pokemon-150-mewtwo.png", "pokemon-151-mew.png", "prehistoric-010-apatosaurus-louisae.png",
+    "prehistoric-044-dimorphodon-macronyx.png", "prehistoric-046-diplodocus-carnegii.png",
+    "prehistoric-137-stegosaurus-stenops.png", "prehistoric-152-triceratops-horridus.png",
+    "prehistoric-155-tyrannosaurus-rex.png", "prehistoric-160-velociraptor-mongoliensis.png",
+    "reading-skeleton.png", "scp-001-scp-173.png", "scp-004-scp-096.png", "the-crow.png",
+    "the-vibe.png", "ver-kitty-christmas.png", "witch-hat-atelier.png", "yuki.png",
+};
+
+static void remove_obsolete_wallpapers(void)
+{
+    static const char *const dirs[] = { REVIVE_WP, OWN_WP };
+    for (int d = 0; d < 2; d++) {
+        for (size_t i = 0; i < sizeof(OBSOLETE_WALLPAPERS) / sizeof(OBSOLETE_WALLPAPERS[0]); i++) {
+            char path[512];
+            snprintf(path, sizeof(path), "%s/%s", dirs[d], OBSOLETE_WALLPAPERS[i]);
+            if (unlink(path) == 0)
+                klog("old wallpaper removed: %s", path);
+        }
+    }
+    K4Dir *d = k4_opendir(REVIVE_WP);
+    if (!d)
+        return;
+    struct k4_dirent *de;
+    while ((de = k4_readdir(d)) != NULL) {
+        const char *n = de->d_name;
+        if (strncmp(n, "zzz-", 4) != 0)
+            continue;
+        const char *p = n + 4;
+        while (*p >= '0' && *p <= '9')
+            p++;
+        if (p == n + 4 || !is_image_name(p))
+            continue;
+        char path[512];
+        snprintf(path, sizeof(path), "%s/%s", REVIVE_WP, n);
+        if (unlink(path) == 0)
+            klog("old wallpaper removed: %s", path);
+    }
+    k4_closedir(d);
+}
+
 static int scan_wallpaper_names(void)
 {
     g_wp_n = 0;
@@ -5148,6 +5207,7 @@ int main(int argc, char **argv)
         mkdir_p(OWN_WP);
         snprintf(g_wp_dir, sizeof(g_wp_dir), "%s", OWN_WP);
     }
+    remove_obsolete_wallpapers();
     memset(g_wp_cur, 255, sizeof(g_wp_cur));
     g_wp_loaded = -1;
 
