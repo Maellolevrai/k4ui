@@ -1,4 +1,4 @@
-Dossier k4ui (interface Kindle 4, version 1.3.4)
+Dossier k4ui (interface Kindle 4, version 1.3.5)
 ================================================
 
 - bin/k4ui        : programme de l'interface (ne pas modifier)
@@ -19,19 +19,18 @@ Livres populaires, Recommandations, Ma bibliothèque (livres enregistrés du
 compte Z-Library), Téléchargements ou Rechercher un livre. Les listes
 personnelles demandent la connexion au compte Z-Library.
 
-Fonds d'écran : 21 images 600x800 dans revive/wallpapers/ :
+Fonds d'écran : 81 images 600x800 dans revive/wallpapers/ :
 - les 20 premiers fonds affichés sur la page d'accueil de ReaderBackdrop
-  (https://www.readerbackdrop.com) le 30 décembre 2026 : chat, Totoro,
-  Argonath, cinq chats sur un mur, arches gothiques, lune et nuages, vague et
-  chat, petits noirs aux étoiles, la Grande Vague, chat au café, raton laveur,
-  bord de mer, la Jeune Fille à la perle, pile de livres, lune de livres, lune
-  fleurie, citrons et pivoines, dragon, collage de chats, scène d'hiver ;
+  (https://www.readerbackdrop.com) le 30 décembre 2026 (chat, Totoro, Argonath,
+  cinq chats, arches gothiques, lune, Grande Vague, lecture, dragon...) ;
+- 60 autres fonds du classement des téléchargements du mois du même site
+  (chats, fleurs, lectrices, forêt, océan, lune, chevaliers,anges, livres...) ;
 - ton fond personnel « perso-grimoire.png » (main de squelette tenant un
   grimoire à tête de mort).
-14 images ont un fond transparent : quand la Kindle se met en veille dans un
+59 images ont un fond transparent : quand la Kindle se met en veille dans un
 livre, la page reste visible derrière le dessin. Toutes les anciennes images
-(pack Revive, pack 1.3.2 et sélection 1.3.3) sont supprimées automatiquement
-au premier démarrage de k4ui 1.3.4. L'image, le mode de rotation, l'historique,
+(pack Revive, packs 1.3.2, 1.3.3 et 1.3.4) sont supprimées automatiquement au
+premier démarrage de k4ui 1.3.5. L'image, le mode de rotation, l'historique,
 les widgets (taille, position, options) et les autres préférences sont
 enregistrés dans k4ui.save et restent après un redémarrage.
 
