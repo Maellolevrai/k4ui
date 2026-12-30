@@ -3391,6 +3391,18 @@ static const char *const OBSOLETE_WALLPAPERS[] = {
     "prehistoric-155-tyrannosaurus-rex.png", "prehistoric-160-velociraptor-mongoliensis.png",
     "reading-skeleton.png", "scp-001-scp-173.png", "scp-004-scp-096.png", "the-crow.png",
     "the-vibe.png", "ver-kitty-christmas.png", "witch-hat-atelier.png", "yuki.png",
+    /* 1.3.2 ReaderBackdrop gallery: replaced by the smaller 22-image set of 1.3.3. */
+    "rb-alchemical-scales.png", "rb-anglie-provincia.png", "rb-berserker-armor.png", "rb-castle-lake.png",
+    "rb-castle-town.png", "rb-dark-flowers.png", "rb-death-woodcut.png", "rb-demon.png",
+    "rb-dragon-engraving.png", "rb-durer-melencolia.png", "rb-durer-witch.png", "rb-engraving-dome.png",
+    "rb-fish-skull-woman.png", "rb-forest-figure.png", "rb-fortified-city.png", "rb-gothic-vampire.png",
+    "rb-hand-anatomy.png", "rb-hunter.png", "rb-knight-dragon.png", "rb-knight-engraving.png",
+    "rb-lantern-woman.png", "rb-medieval-city.png", "rb-mermaid.png", "rb-octopus-book.png",
+    "rb-old-books.png", "rb-owl.png", "rb-premonition.png", "rb-prison-arches.png",
+    "rb-raven-snow.png", "rb-reader-card.png", "rb-reaper-tarot.png", "rb-roman-ruins.png",
+    "rb-ship-waterfall.png", "rb-skull-anatomy.png", "rb-socrates.png", "rb-spine-anatomy.png",
+    "rb-stag.png", "rb-tentacle-train.png", "rb-torso-anatomy.png", "rb-tree-city.png",
+    "rb-witch-spires.png", "rb-wolves-moon.png", "rb-woman-sun.png",
 };
 
 static void remove_obsolete_wallpapers(void)

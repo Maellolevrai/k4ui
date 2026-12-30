@@ -1,4 +1,4 @@
-Dossier k4ui (interface Kindle 4, version 1.3.2)
+Dossier k4ui (interface Kindle 4, version 1.3.3)
 ================================================
 
 - bin/k4ui        : programme de l'interface (ne pas modifier)
@@ -19,15 +19,15 @@ Livres populaires, Recommandations, Ma bibliothèque (livres enregistrés du
 compte Z-Library), Téléchargements ou Rechercher un livre. Les listes
 personnelles demandent la connexion au compte Z-Library.
 
-Fonds d'écran : 61 images 600x800 (gravures gothiques, tarots, châteaux,
-corbeaux, squelettes, livres...) dans revive/wallpapers/, toutes prises sur
-ReaderBackdrop (https://www.readerbackdrop.com). Elles remplacent les
-anciennes images de Revive, supprimées automatiquement au premier démarrage
-de k4ui 1.3.2. 16 images ont un fond transparent : quand la Kindle se met en
-veille dans un livre, la page reste visible derrière le dessin.
-L'image, le mode de rotation, l'historique, les widgets (taille, position,
-options) et les autres préférences sont enregistrés dans k4ui.save et
-restent après un redémarrage.
+Fonds d'écran : 22 images 600x800 choisies pour leur dessin simple et net
+(corbeau, tour, château, casque, crânes, tarots, sorcière, arbre...) dans
+revive/wallpapers/, issues de ReaderBackdrop (https://www.readerbackdrop.com).
+Elles remplacent les anciennes images de Revive et le grand pack de la 1.3.2,
+supprimés automatiquement au premier démarrage de k4ui 1.3.3. 13 images ont
+un fond transparent : quand la Kindle se met en veille dans un livre, la page
+reste visible derrière le dessin. L'image, le mode de rotation, l'historique,
+les widgets (taille, position, options) et les autres préférences sont
+enregistrés dans k4ui.save et restent après un redémarrage.
 
 Transfert USB vers le PC : Réglages > Connectivité > « Transfert USB (PC) »,
 brancher le câble, copier les fichiers, éjecter sur le PC puis appuyer sur
