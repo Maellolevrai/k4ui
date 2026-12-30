@@ -43,6 +43,13 @@
 #define FOLDER_ROW_H 56     /* folder row height above the grid */
 #define FOLDER_VIS 8        /* rows of the folder book checklist */
 #define BKF_VIS 6           /* rows of the book folder picker (above its two buttons) */
+
+/* Online library list sources (App.zl_list). */
+#define ZL_SRC_POPULAR 0
+#define ZL_SRC_SEARCH 1
+#define ZL_SRC_RECO 2    /* personalized recommendations from the account favorites */
+#define ZL_SRC_LIBRARY 3 /* books saved in the Z-Library account (My Library) */
+#define ZL_SRC_DOWNLOADS 4 /* download history of the Z-Library account */
 #define BOOKS_GRID_COLS 3   /* covers per row in grid view */
 #define RD_MARK_MAX 8       /* bookmarks, highlights or notes per book */
 #define RD_LANG_COUNT 12    /* languages offered by the online translator */
@@ -634,13 +641,14 @@ struct App {
     int ms_cur, ms_started, ms_lost, ms_won, ms_flagmode, ms_menu, ms_menu_sel, ms_ready;
 
     /* Online library (Z-Library): catalog, search, detail and login. */
-    int zl_list;   /* 0 = most popular books, 1 = search results */
+    int zl_list;   /* source: ZL_SRC_POPULAR (0), ZL_SRC_SEARCH, ZL_SRC_RECO, ZL_SRC_LIBRARY, ZL_SRC_DOWNLOADS */
     int zl_mode;   /* 0 = list, 1 = book detail, 2 = login form */
     int zl_menu, zl_menu_sel;
     int zl_sel, zl_top, zl_detail_sel, zl_desc_top; /* zl_sel = -1: search bar of the online library */
     int zl_loaded;
-    int zl_err;         /* 0 ok, 1 network/server error, 2 no result */
+    int zl_err;         /* 0 ok, 1 network/server error, 2 no result, 3 login required or expired */
     int zl_pending_dl;  /* download to start once the login succeeds */
+    int zl_pending_list; /* personalized list (ZL_SRC_RECO / LIBRARY / DOWNLOADS) to load after login, 0 = none */
     int zl_desc_lines;  /* wrapped lines of the detail description */
     int zl_login_sel;
     char zl_query[64];
@@ -5687,7 +5695,7 @@ static void kbd_open(App *a, int target)
     else if (target == 22)
         snprintf(a->kbd_buf, sizeof(a->kbd_buf), "%s", a->lib_query);
     else if (target == 16)
-        snprintf(a->kbd_buf, sizeof(a->kbd_buf), "%s", a->zl_list ? a->zl_query : "");
+        snprintf(a->kbd_buf, sizeof(a->kbd_buf), "%s", a->zl_list == ZL_SRC_SEARCH ? a->zl_query : "");
     else if ((target >= 4 && target <= 6) || (target >= 8 && target <= 19))
         a->kbd_buf[0] = '\0';
     else if (a->folder_target >= 0)
@@ -5998,16 +6006,76 @@ static void kbd_put(App *a, const char *kch)
         strcat(a->kbd_buf, kch);
 }
 
+/* Row 4 of the keyboard has 5 wide keys (Maj, 123, Espace, Effacer, OK) laid
+ * out on the same 20..580 grid as the 10 keys of rows 0..3 (x = 20 + c * 56,
+ * 52 px wide). Up and Down use these real widths so the cursor lands on the
+ * wide key that is really above or below the current key. */
+static const int KBD_WIDE_X[5] = {20, 114, 208, 384, 496};
+static const int KBD_WIDE_W[5] = {94, 94, 176, 112, 84};
+
+/* Wide key of row 4 under a column of rows 0..3 (largest overlap). */
+static int kbd_wide_col(int col)
+{
+    int lx = 20 + col * 56 + 2, lw = 52;
+    int best = 0, bestov = -1, bestd = 1000000;
+    for (int i = 0; i < 5; i++) {
+        int wx = KBD_WIDE_X[i] + 2, ww = KBD_WIDE_W[i] - 4;
+        int lo = lx > wx ? lx : wx;
+        int hi = lx + lw < wx + ww ? lx + lw : wx + ww;
+        int ov = hi - lo;
+        if (ov < 0)
+            ov = 0;
+        int d = (lx + lw / 2) - (wx + ww / 2);
+        if (d < 0)
+            d = -d;
+        if (ov > bestov || (ov == bestov && d < bestd)) {
+            bestov = ov;
+            bestd = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
+/* Column of rows 0..3 above a wide key of row 4: the closest letter key that
+ * sits over that wide key (Maj -> 1st, 123 -> 3rd, Espace -> 5th, Effacer ->
+ * 8th, OK -> last). */
+static int kbd_letter_col(int wide)
+{
+    int wx = KBD_WIDE_X[wide] + 2, ww = KBD_WIDE_W[wide] - 4;
+    int wc = wx + ww / 2;
+    int best = 0, bestd = 1000000;
+    for (int c = 0; c < 10; c++) {
+        int cx = 20 + c * 56 + 2 + 26;
+        if (cx < wx || cx >= wx + ww)
+            continue;
+        int d = cx - wc;
+        if (d < 0)
+            d = -d;
+        if (d < bestd) {
+            bestd = d;
+            best = c;
+        }
+    }
+    return best;
+}
+
 static void key_kbd(App *a, Key k)
 {
     int row = a->kbd_row;
     int cols = row < 4 ? 10 : 5;
     if (k == KEY_UP) {
-        if (row > 0)
+        if (row > 0) {
+            if (row == 4)
+                a->kbd_col = kbd_letter_col(a->kbd_col);
             row--;
+        }
     } else if (k == KEY_DOWN) {
-        if (row < KBD_ROWS - 1)
+        if (row < KBD_ROWS - 1) {
+            if (row == 3)
+                a->kbd_col = kbd_wide_col(a->kbd_col);
             row++;
+        }
     } else if (k == KEY_LEFT) {
         a->kbd_col = (a->kbd_col + cols - 1) % cols;
     } else if (k == KEY_RIGHT) {
@@ -13395,14 +13463,13 @@ static void draw_kbd(App *a, Gfx *g)
                 gfx_text(g, F_BOLD, 17, x + 28 - kw / 2, y + 30, ink, kch);
             }
         } else {
-            static const int SW[5] = {94, 94, 176, 112, 84};
-            int x = 20;
             for (int c = 0; c < 5; c++) {
+                int x = KBD_WIDE_X[c], wsw = KBD_WIDE_W[c];
                 int sel = a->kbd_row == r && a->kbd_col == c;
                 uint8_t bg = sel ? t->sel_bg : t->bg;
                 uint8_t ink = sel ? t->sel_ink : t->ink;
-                gfx_fill(g, x + 2, y + 2, SW[c] - 4, kh - 4, bg);
-                gfx_frame(g, x + 2, y + 2, SW[c] - 4, kh - 4, 2, ink);
+                gfx_fill(g, x + 2, y + 2, wsw - 4, kh - 4, bg);
+                gfx_frame(g, x + 2, y + 2, wsw - 4, kh - 4, 2, ink);
                 const char *lbl;
                 if (c == 0)
                     lbl = a->kbd_shift ? "MAJ" : T(a, "Maj");
@@ -13417,8 +13484,7 @@ static void draw_kbd(App *a, Gfx *g)
                 else
                     lbl = T(a, "OK");
                 int lw = gfx_text_w(g, F_BOLD, 16, lbl);
-                gfx_text(g, F_BOLD, 16, x + SW[c] / 2 - lw / 2, y + 28, ink, lbl);
-                x += SW[c];
+                gfx_text(g, F_BOLD, 16, x + wsw / 2 - lw / 2, y + 28, ink, lbl);
             }
         }
     }
@@ -19569,6 +19635,19 @@ static int zl_parse_book(const char *obj, ZlBook *b)
     char raw[8000];
     if (rd_json_str(obj, "hash", raw, sizeof(raw)))
         snprintf(b->hash, sizeof(b->hash), "%s", raw);
+    if (!b->hash[0] && rd_json_str(obj, "url", raw, sizeof(raw))) {
+        /* Recommendations and PAPI lists give the page URL (/book/<hash>/...). */
+        const char *h = strstr(raw, "/book/");
+        if (h) {
+            h += 6;
+            size_t o = 0;
+            while (h[o] && h[o] != '/' && o + 1 < sizeof(b->hash)) {
+                b->hash[o] = h[o];
+                o++;
+            }
+            b->hash[o] = '\0';
+        }
+    }
     if (rd_json_str(obj, "title", raw, sizeof(raw))) {
         char dec[400];
         rd_html_unescape(raw, dec, sizeof(dec));
@@ -19758,6 +19837,109 @@ static int zl_parse_web(const char *html)
     return zl_n;
 }
 
+/* Finds the page hash of one book id in a Z-Library web search page. PAPI lists
+ * (favorites, downloads) only carry the numeric id, while the detail API call
+ * needs the hash from the /book/<hash>/... link. */
+static int zl_web_hash_for_id(const char *html, const char *id, char *out, size_t n)
+{
+    out[0] = '\0';
+    const char *p = html;
+    while (id[0] && (p = strstr(p, "<z-bookcard")) != NULL) {
+        const char *e = strstr(p, "</z-bookcard>");
+        if (!e)
+            break;
+        char card[4096];
+        size_t l = (size_t)(e - p);
+        if (l >= sizeof(card))
+            l = sizeof(card) - 1;
+        memcpy(card, p, l);
+        card[l] = '\0';
+        char cid[32] = "", href[400] = "";
+        zl_html_attr(card, "id", cid, sizeof(cid));
+        if (!strcmp(cid, id) && zl_html_attr(card, "href", href, sizeof(href))) {
+            const char *h = strstr(href, "/book/");
+            if (h) {
+                h += 6;
+                size_t o = 0;
+                while (h[o] && h[o] != '/' && o + 1 < n) {
+                    out[o] = h[o];
+                    o++;
+                }
+                out[o] = '\0';
+                return out[0] != '\0';
+            }
+        }
+        p = e;
+    }
+    return 0;
+}
+
+/* Collects the numeric ids of the "books" array in a PAPI list response and
+ * builds the JSON body {"bookIds":[...]} used by the recommendation call. */
+static int zl_ids_body(const char *json, char *out, size_t outn, int max)
+{
+    char ids[700];
+    size_t o = 0;
+    ids[0] = '\0';
+    int count = 0;
+    const char *p = strstr(json, "\"books\"");
+    if (p)
+        p = strchr(p, '[');
+    if (p)
+        p++;
+    while (p && count < max) {
+        while (*p && *p != '{' && *p != ']')
+            p++;
+        if (*p != '{')
+            break;
+        const char *e = p;
+        int depth = 0, instr = 0, esc = 0;
+        for (; *e; e++) {
+            char c = *e;
+            if (instr) {
+                if (esc)
+                    esc = 0;
+                else if (c == '\\')
+                    esc = 1;
+                else if (c == '"')
+                    instr = 0;
+            } else if (c == '"') {
+                instr = 1;
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+                if (depth == 0) {
+                    e++;
+                    break;
+                }
+            }
+        }
+        int len = (int)(e - p);
+        if (len <= 1 || len >= 16000)
+            break;
+        char obj[16000];
+        memcpy(obj, p, (size_t)len);
+        obj[len] = '\0';
+        double v = 0;
+        if (zl_json_num(obj, "id", &v) && v > 0) {
+            char num[32];
+            int nl = snprintf(num, sizeof(num), "%s%.0f", count ? "," : "", v);
+            if (nl > 0 && o + (size_t)nl + 1 < sizeof(ids)) {
+                memcpy(ids + o, num, (size_t)nl);
+                o += (size_t)nl;
+                ids[o] = '\0';
+                count++;
+            }
+        }
+        p = e;
+        if (!*p)
+            break;
+    }
+    snprintf(out, outn, "{\"bookIds\":[%s]}", ids);
+    return count;
+}
+
 /* Calls the Z-Library API, trying the mirror domains in order. Returns the HTTP
  * status (200 with a JSON body on success, 401/403 when login is refused). */
 static int zl_api_app(const App *a, const char *path, const char *method, const char *body, char *out, int outn)
@@ -19787,36 +19969,61 @@ static int zl_api_app(const App *a, const char *path, const char *method, const 
 static void zl_refresh_list(App *a)
 {
     char path[640];
-    if (!a->zl_list) {
-        snprintf(path, sizeof(path), "/eapi/book/most-popular?limit=%d&page=1", ZL_MAX);
-    } else {
-        char q[200];
-        rd_url_encode(a->zl_query, q, sizeof(q));
-        snprintf(path, sizeof(path), "/s/%s", q);
-    }
     zl_n = 0;
     a->zl_sel = 0;
     a->zl_top = 0;
     rd_busy_begin(a, T(a, "Chargement des livres…"));
     app_flush();
-    int st = zl_api_app(a, path, "GET", NULL, zl_resp, (int)sizeof(zl_resp));
+    int st = -1;
+    if (a->zl_list == ZL_SRC_SEARCH) {
+        char q[200];
+        rd_url_encode(a->zl_query, q, sizeof(q));
+        snprintf(path, sizeof(path), "/s/%s", q);
+        st = zl_api_app(a, path, "GET", NULL, zl_resp, (int)sizeof(zl_resp));
+    } else if (a->zl_list == ZL_SRC_RECO || a->zl_list == ZL_SRC_LIBRARY || a->zl_list == ZL_SRC_DOWNLOADS) {
+        const char *seed = a->zl_list == ZL_SRC_LIBRARY     ? "/papi/user/related_books/favorites/50"
+                         : a->zl_list == ZL_SRC_DOWNLOADS ? "/papi/user/related_books/download_history/50"
+                                                          : "/papi/user/related_books/favorites/50";
+        st = zl_api_app(a, seed, "GET", NULL, zl_resp, (int)sizeof(zl_resp));
+        if (a->zl_list == ZL_SRC_RECO && st == 200) {
+            char body[900];
+            int nids = zl_ids_body(zl_resp, body, sizeof(body), 50);
+            if (nids == 0) {
+                /* No favorite yet: the download history seeds the selection. */
+                st = zl_api_app(a, "/papi/user/related_books/download_history/50", "GET", NULL, zl_resp,
+                                (int)sizeof(zl_resp));
+                if (st == 200)
+                    nids = zl_ids_body(zl_resp, body, sizeof(body), 50);
+            }
+            if (nids > 0)
+                st = zl_api_app(a, "/papi/book/recommended/mosaic/30", "POST", body, zl_resp, (int)sizeof(zl_resp));
+        }
+    } else {
+        snprintf(path, sizeof(path), "/eapi/book/most-popular?limit=%d&page=1", ZL_MAX);
+        st = zl_api_app(a, path, "GET", NULL, zl_resp, (int)sizeof(zl_resp));
+    }
     rd_busy_end(a);
     a->zl_loaded = 1;
     int got = 0;
     if (st == 200) {
         got = zl_parse_books(zl_resp);
-        if (got <= 0)
+        if (got <= 0 && (a->zl_list == ZL_SRC_POPULAR || a->zl_list == ZL_SRC_SEARCH))
             got = zl_parse_web(zl_resp);
     }
     if (st == 200 && got > 0) {
         a->zl_err = 0;
-        a->zl_sel = 0;
-        a->zl_top = 0;
+    } else if (st == 401 || st == 403) {
+        /* Expired session: forget it so the menu asks for a new login. */
+        a->zl_uid[0] = '\0';
+        a->zl_key[0] = '\0';
+        a->zl_cookie[0] = '\0';
+        rd_store_save(a);
+        a->zl_err = 3;
     } else {
         a->zl_err = st == 200 ? 2 : 1;
-        a->zl_sel = 0;
-        a->zl_top = 0;
     }
+    a->zl_sel = 0;
+    a->zl_top = 0;
 }
 
 static void zl_ensure_loaded(App *a)
@@ -19842,10 +20049,11 @@ static void zl_do_search(App *a, const char *text)
         return;
     }
     snprintf(a->zl_query, sizeof(a->zl_query), "%s", q);
-    a->zl_list = 1;
+    a->zl_list = ZL_SRC_SEARCH;
     a->zl_loaded = 0;
     a->zl_mode = 0;
     a->zl_menu = 0;
+    a->zl_pending_list = 0;
     zl_refresh_list(a);
 }
 
@@ -19856,17 +20064,35 @@ static void zl_open_detail(App *a)
         return;
     zl_detail = zl_books[a->zl_sel];
     zl_detail_valid = 1;
+    if (!zl_detail.hash[0] && zl_detail.id[0]) {
+        /* Favorites and downloads lists only carry the numeric id: find the page
+         * hash of this book through the web search page, then call the API. */
+        char q[240], spath[320];
+        rd_url_encode(zl_detail.title, q, sizeof(q));
+        snprintf(spath, sizeof(spath), "/s/%s", q);
+        rd_busy_begin(a, T(a, "Chargement de la fiche…"));
+        app_flush();
+        int ws = zl_api_app(a, spath, "GET", NULL, zl_resp, (int)sizeof(zl_resp));
+        if (ws == 200)
+            zl_web_hash_for_id(zl_resp, zl_detail.id, zl_detail.hash, sizeof(zl_detail.hash));
+        rd_busy_end(a);
+    }
+    if (!zl_detail.hash[0]) {
+        zl_detail_valid = 0;
+        toast(a, T(a, "Fiche indisponible"));
+        return;
+    }
     char path[160], alt[160] = "";
-    if (zl_detail.hash[0] && strlen(zl_detail.hash) != 6) {
-        /* Web search results carry the short page hash (/book/<hash>/...): the
-         * API takes it alone and gives the full record with the download hash. */
+    if (strlen(zl_detail.hash) != 6) {
+        /* Web search and recommendations carry the short page hash
+         * (/book/<hash>/...): the API takes it alone and gives the full record
+         * with the download hash. */
         snprintf(path, sizeof(path), "/eapi/book/%s", zl_detail.hash);
         if (zl_detail.id[0])
             snprintf(alt, sizeof(alt), "/eapi/book/%s/%s", zl_detail.id, zl_detail.hash);
     } else {
         snprintf(path, sizeof(path), "/eapi/book/%s/%s", zl_detail.id, zl_detail.hash);
-        if (zl_detail.hash[0])
-            snprintf(alt, sizeof(alt), "/eapi/book/%s", zl_detail.hash);
+        snprintf(alt, sizeof(alt), "/eapi/book/%s", zl_detail.hash);
     }
     rd_busy_begin(a, T(a, "Chargement de la fiche…"));
     app_flush();
@@ -19958,6 +20184,17 @@ static void zl_after_login(App *a)
     snprintf(a->zl_cookie, sizeof(a->zl_cookie), "remix_userid=%s; remix_userkey=%s", a->zl_uid, a->zl_key);
     rd_store_save(a);
     toast(a, T(a, "Connexion réussie"));
+    if (a->zl_pending_list) {
+        /* Login asked by a personalized list: load it now. */
+        int src = a->zl_pending_list;
+        a->zl_pending_list = 0;
+        a->zl_pending_dl = 0;
+        a->zl_list = src;
+        a->zl_loaded = 0;
+        a->zl_mode = 0;
+        zl_refresh_list(a);
+        return;
+    }
     a->zl_mode = 1;
     if (a->zl_pending_dl) {
         a->zl_pending_dl = 0;
@@ -20142,6 +20379,7 @@ static void zl_add_current(App *a)
 static void zl_open_login(App *a)
 {
     a->zl_pending_dl = 0;
+    a->zl_pending_list = 0;
     a->zl_mode = 2;
     a->zl_login_sel = 0;
 }
@@ -20151,7 +20389,14 @@ static void zl_logout(App *a)
     a->zl_uid[0] = '\0';
     a->zl_key[0] = '\0';
     a->zl_cookie[0] = '\0';
+    a->zl_pending_list = 0;
     rd_store_save(a);
+    if (a->zl_list != ZL_SRC_POPULAR) {
+        /* Personalized lists need the account: back to the popular books. */
+        a->zl_list = ZL_SRC_POPULAR;
+        a->zl_loaded = 0;
+        zl_refresh_list(a);
+    }
     toast(a, T(a, "Déconnecté"));
 }
 
@@ -20168,19 +20413,22 @@ static void draw_zl_cover_ph(Gfx *g, int x, int y, int w, int h, uint8_t ink, ui
 static void draw_zl_menu(App *a, Gfx *g)
 {
     const Theme *t = theme(a);
-    char items[4][48];
+    char items[7][48];
     snprintf(items[0], sizeof(items[0]), "%s", T(a, "Livres populaires"));
-    snprintf(items[1], sizeof(items[1]), "%s", T(a, "Rechercher un livre"));
-    snprintf(items[2], sizeof(items[2]), "%s", T(a, (a->zl_uid[0] && a->zl_key[0]) ? "Se déconnecter" : "Se connecter"));
-    snprintf(items[3], sizeof(items[3]), "%s", T(a, "Retour"));
+    snprintf(items[1], sizeof(items[1]), "%s", T(a, "Recommandations"));
+    snprintf(items[2], sizeof(items[2]), "%s", T(a, "Ma bibliothèque"));
+    snprintf(items[3], sizeof(items[3]), "%s", T(a, "Téléchargements"));
+    snprintf(items[4], sizeof(items[4]), "%s", T(a, "Rechercher un livre"));
+    snprintf(items[5], sizeof(items[5]), "%s", T(a, (a->zl_uid[0] && a->zl_key[0]) ? "Se déconnecter" : "Se connecter"));
+    snprintf(items[6], sizeof(items[6]), "%s", T(a, "Retour"));
     int x = 50, w = 500, header = 54, item_h = 48, pad = 14;
-    int h = header + 4 * item_h + pad;
+    int h = header + 7 * item_h + pad;
     int y = (TAB_Y - h) / 2 + 10;
     gfx_fill(g, x, y, w, h, t->bg);
     gfx_frame(g, x, y, w, h, 3, t->ink);
     gfx_text(g, F_BOLD, 20, x + 24, y + 36, t->ink, T(a, "Bibliothèque"));
     gfx_fill(g, x + 16, y + header - 4, w - 32, 1, t->ink);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 7; i++) {
         int iy = y + header + i * item_h;
         int sel = i == a->zl_menu_sel;
         if (sel)
@@ -20339,8 +20587,14 @@ static void draw_library_online(App *a, Gfx *g)
 
     /* List screen: heading, search bar and book rows with covers. */
     char sub[140];
-    if (a->zl_list)
+    if (a->zl_list == ZL_SRC_SEARCH)
         snprintf(sub, sizeof(sub), "Z-Library \xC2\xB7 \xC2\xAB %s \xC2\xBB", a->zl_query);
+    else if (a->zl_list == ZL_SRC_RECO)
+        snprintf(sub, sizeof(sub), "Z-Library \xC2\xB7 %s", T(a, "Recommandations"));
+    else if (a->zl_list == ZL_SRC_LIBRARY)
+        snprintf(sub, sizeof(sub), "Z-Library \xC2\xB7 %s", T(a, "Ma bibliothèque"));
+    else if (a->zl_list == ZL_SRC_DOWNLOADS)
+        snprintf(sub, sizeof(sub), "Z-Library \xC2\xB7 %s", T(a, "Téléchargements"));
     else
         snprintf(sub, sizeof(sub), "Z-Library \xC2\xB7 %s", T(a, "Livres populaires"));
     draw_heading_plain(a, g, "Bibliothèque", sub);
@@ -20356,14 +20610,30 @@ static void draw_library_online(App *a, Gfx *g)
     fill_circle(g, 44, sy + 19, 7, ssub);
     fill_circle(g, 44, sy + 19, 5, sfocus ? t->sel_bg : t->bar_bg);
     gfx_line(g, 49, sy + 25, 55, sy + 31, 2, ssub);
-    if (a->zl_query[0] && a->zl_list)
+    if (a->zl_query[0] && a->zl_list == ZL_SRC_SEARCH)
         gfx_text_ellipsis(g, F_REG, 17, 68, sy + 27, 500, sink, a->zl_query);
     else
         gfx_text_ellipsis(g, F_REG, 17, 68, sy + 27, 500, ssub, T(a, "Rechercher un livre, un auteur…"));
     int top = 200, row_h = (TAB_Y - top) / ZL_VIS;
     if (a->zl_err) {
-        const char *m = a->zl_err == 2 ? T(a, "Aucun livre trouvé") : T(a, "Impossible de charger les livres");
-        const char *m2 = a->zl_err == 2 ? T(a, "Essayez un autre titre ou auteur") : T(a, "Vérifiez la connexion Wi-Fi puis réessayez");
+        const char *m = T(a, "Impossible de charger les livres");
+        const char *m2 = T(a, "Vérifiez la connexion Wi-Fi puis réessayez");
+        if (a->zl_err == 3) {
+            m = T(a, "Connexion Z-Library requise");
+            m2 = T(a, "Ouvrez le menu puis « Se connecter »");
+        } else if (a->zl_err == 2 && a->zl_list == ZL_SRC_RECO) {
+            m = T(a, "Aucune recommandation pour l’instant");
+            m2 = T(a, "Ajoutez des livres à votre bibliothèque Z-Library");
+        } else if (a->zl_err == 2 && a->zl_list == ZL_SRC_LIBRARY) {
+            m = T(a, "Votre bibliothèque Z-Library est vide");
+            m2 = T(a, "Ajoutez des livres depuis le site Z-Library");
+        } else if (a->zl_err == 2 && a->zl_list == ZL_SRC_DOWNLOADS) {
+            m = T(a, "Aucun téléchargement Z-Library");
+            m2 = T(a, "Téléchargez un livre depuis la Bibliothèque");
+        } else if (a->zl_err == 2) {
+            m = T(a, "Aucun livre trouvé");
+            m2 = T(a, "Essayez un autre titre ou auteur");
+        }
         int mw = gfx_text_w(g, F_BOLD, 20, m);
         gfx_text(g, F_BOLD, 20, (SCREEN_W - mw) / 2, 380, t->ink, m);
         mw = gfx_text_w(g, F_REG, 15, m2);
@@ -20416,25 +20686,39 @@ static void key_library_online(App *a, Key k)
     if (a->zl_menu) {
         if (k == KEY_UP && a->zl_menu_sel > 0)
             a->zl_menu_sel--;
-        else if (k == KEY_DOWN && a->zl_menu_sel < 3)
+        else if (k == KEY_DOWN && a->zl_menu_sel < 6)
             a->zl_menu_sel++;
         else if (k == KEY_SELECT) {
             int c = a->zl_menu_sel;
             a->zl_menu = 0;
             if (c == 0) {
-                a->zl_list = 0;
+                a->zl_list = ZL_SRC_POPULAR;
                 a->zl_loaded = 0;
                 a->zl_mode = 0;
                 zl_refresh_list(a);
-            } else if (c == 1) {
+            } else if (c >= 1 && c <= 3) {
+                int src = c == 1 ? ZL_SRC_RECO : c == 2 ? ZL_SRC_LIBRARY : ZL_SRC_DOWNLOADS;
+                a->zl_mode = 0;
+                if (!a->zl_uid[0] || !a->zl_key[0]) {
+                    /* Personalized list: log in first, then load the list. */
+                    a->zl_pending_list = src;
+                    a->zl_pending_dl = 0;
+                    a->zl_mode = 2;
+                    a->zl_login_sel = 0;
+                } else {
+                    a->zl_list = src;
+                    a->zl_loaded = 0;
+                    zl_refresh_list(a);
+                }
+            } else if (c == 4) {
                 kbd_open(a, 16);
-            } else if (c == 2) {
+            } else if (c == 5) {
                 if (a->zl_uid[0] && a->zl_key[0])
                     zl_logout(a);
                 else
                     zl_open_login(a);
             }
-        } else if (k == KEY_BACK)
+        } else if (k == KEY_BACK || k == KEY_MENU)
             a->zl_menu = 0;
         return;
     }
@@ -20454,11 +20738,13 @@ static void key_library_online(App *a, Key k)
                 zl_try_login(a);
             else {
                 a->zl_pending_dl = 0;
-                a->zl_mode = 1;
+                a->zl_mode = a->zl_pending_list ? 0 : 1;
+                a->zl_pending_list = 0;
             }
         } else if (k == KEY_BACK) {
             a->zl_pending_dl = 0;
-            a->zl_mode = 1;
+            a->zl_mode = a->zl_pending_list ? 0 : 1;
+            a->zl_pending_list = 0;
         }
         return;
     }
@@ -20502,16 +20788,23 @@ static void key_library_online(App *a, Key k)
     } else if (k == KEY_SELECT) {
         if (a->zl_sel < 0)
             kbd_open(a, 16); /* search bar: type a title or an author */
-        else if (zl_n > 0)
+        else if (a->zl_err == 3) {
+            /* Session expired / not logged in: ask for the login right away. */
+            a->zl_pending_list = a->zl_list;
+            a->zl_pending_dl = 0;
+            a->zl_mode = 2;
+            a->zl_login_sel = 0;
+        } else if (zl_n > 0)
             zl_open_detail(a);
     } else if (k == KEY_MENU) {
         a->zl_menu = 1;
-        a->zl_menu_sel = 0;
+        a->zl_menu_sel = a->zl_list == ZL_SRC_RECO ? 1 : a->zl_list == ZL_SRC_LIBRARY ? 2
+                          : a->zl_list == ZL_SRC_DOWNLOADS ? 3 : a->zl_list == ZL_SRC_SEARCH ? 4 : 0;
     } else if (k == KEY_RIGHT) {
         kbd_open(a, 16);
     } else if (k == KEY_BACK) {
-        if (a->zl_list) {
-            a->zl_list = 0;
+        if (a->zl_list != ZL_SRC_POPULAR) {
+            a->zl_list = ZL_SRC_POPULAR;
             a->zl_loaded = 0;
             zl_refresh_list(a);
         } else if (a->zl_sel < 0) {

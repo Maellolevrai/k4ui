@@ -1545,9 +1545,11 @@ static int http_raw_direct(const char *method, const char *url, const char *body
     if (cookies && cookies[0])
         rl += (size_t)snprintf(req + rl, sizeof(req) - rl, "Cookie: %s\r\n", cookies);
     if (is_post) {
+        /* The recommendation endpoint takes a JSON body; the login form and
+         * the other API calls take the usual form encoding. */
+        const char *ctype = blen && body[0] == '{' ? "application/json" : "application/x-www-form-urlencoded";
         rl += (size_t)snprintf(req + rl, sizeof(req) - rl,
-                               "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: %u\r\n",
-                               (unsigned)blen);
+                               "Content-Type: %s\r\nContent-Length: %u\r\n", ctype, (unsigned)blen);
     }
     rl += (size_t)snprintf(req + rl, sizeof(req) - rl, "\r\n");
     if (is_post && blen) {

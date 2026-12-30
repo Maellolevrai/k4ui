@@ -22,6 +22,9 @@ k4ui utilise aussi les polices et le certificat HTTPS fournis par **KOReader**.
   par k4ui.
 - Recherche par titre ou auteur : la barre en haut de la liste ouvre le clavier
   (Retour efface la recherche).
+- Clavier : Haut/Bas entre les lettres et les grandes touches (Maj, 123, Espace,
+  Effacer, OK) suit leur largeur réelle : OK remonte sur la dernière lettre, Maj
+  sur la première, 123 sur la 3e, Espace sur la 5e et Effacer sur la 8e.
 - Dossiers : créer, renommer, supprimer et choisir, livre par livre, les dossiers où
   il figure (Menu → Ajouter au dossier). Les dossiers et leur contenu sont enregistrés
   et restent après un redémarrage.
@@ -40,6 +43,10 @@ k4ui utilise aussi les polices et le certificat HTTPS fournis par **KOReader**.
 
 **Bibliothèque en ligne (Z-Library)**
 - Recherche et téléchargement de livres EPUB/TXT avec son propre compte Z-Library.
+- Menu : choisir **Livres populaires**, **Recommandations** (sélection personnalisée
+  Z-Recommend), **Ma bibliothèque** (livres enregistrés du compte), **Téléchargements**
+  (historique du compte) ou **Rechercher un livre**. Les listes personnelles demandent
+  la connexion au compte Z-Library (le menu Se connecter s'ouvre automatiquement).
 - La barre « Rechercher un livre » en haut de la liste s'atteint avec la flèche Haut
   depuis le premier livre (ou Menu → Rechercher) ; Select ouvre le clavier.
 - Les fichiers arrivent dans `/mnt/us/k4ui/library/`.
@@ -131,8 +138,8 @@ de la page Releases, de l'extraire, puis de copier les dossiers `k4ui` et `exten
 la racine de la Kindle (accepter de remplacer). Sinon, recopier les deux dossiers du
 dépôt (étape 2). Puis KUAL → k4ui → « Installer / mettre à jour k4ui », et redémarrer.
 
-**Vérifier la version installée** : Réglages → À propos → « Numéro de build » (1.2.0
-pour cette version) et première ligne de `/mnt/us/k4ui/k4ui.log` (`k4ui start 1.2.0`).
+**Vérifier la version installée** : Réglages → À propos → « Numéro de build » (1.3.0
+pour cette version) et première ligne de `/mnt/us/k4ui/k4ui.log` (`k4ui start 1.3.0`).
 
 **Après une mise à jour de Revive** (« Revive → Install or update » ou copie USB) :
 relancer KUAL → k4ui → « Installer / mettre à jour k4ui », puis redémarrer. Revive

@@ -819,7 +819,8 @@ int app_zl_api(const char *url, const char *method, const char *body, const char
     wchar_t hdr[1536];
     wcscpy(hdr, L"Accept: application/json\r\nsource: android\r\nConnection: close\r\n");
     if (is_post)
-        wcscat(hdr, L"Content-Type: application/x-www-form-urlencoded\r\n");
+        wcscat(hdr, body && body[0] == '{' ? L"Content-Type: application/json\r\n"
+                                           : L"Content-Type: application/x-www-form-urlencoded\r\n");
     if (cookies && cookies[0]) {
         wchar_t wc[512];
         if (MultiByteToWideChar(CP_UTF8, 0, cookies, -1, wc, 512) > 0) {

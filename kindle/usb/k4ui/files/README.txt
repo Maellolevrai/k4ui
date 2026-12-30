@@ -1,4 +1,4 @@
-Dossier k4ui (interface Kindle 4, version 1.2.0)
+Dossier k4ui (interface Kindle 4, version 1.3.0)
 ================================================
 
 - bin/k4ui        : programme de l'interface (ne pas modifier)
@@ -13,6 +13,11 @@ k4ui les lit directement (EPUB, TXT, MD, et MOBI/AZW/AZW3, y compris les BD
 affichées page par page). k4ui ne supprime jamais un fichier de documents/ ;
 un livre de documents/ supprimé de la liste reste masqué dans k4ui (seuls
 les livres téléchargés dans k4ui/library/ sont effacés).
+
+Bibliothèque en ligne : dans l'onglet Bibliothèque, Menu permet de choisir
+Livres populaires, Recommandations, Ma bibliothèque (livres enregistrés du
+compte Z-Library), Téléchargements ou Rechercher un livre. Les listes
+personnelles demandent la connexion au compte Z-Library.
 
 Transfert USB vers le PC : Réglages > Connectivité > « Transfert USB (PC) »,
 brancher le câble, copier les fichiers, éjecter sur le PC puis appuyer sur
