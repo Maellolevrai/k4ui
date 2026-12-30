@@ -28,7 +28,8 @@ k4ui utilise aussi les polices et le certificat HTTPS fournis par **KOReader**.
 - Favoris, notes, tri, filtres, couvertures, renommage du titre et de l'auteur
   (Menu → Renommer / Modifier l’auteur), « marquer comme lu / non lu ».
 - k4ui ne supprime jamais un fichier de `documents/`. Le menu Supprimer n'efface que
-  les livres téléchargés dans `/mnt/us/k4ui/library/`.
+  les livres téléchargés dans `/mnt/us/k4ui/library/` ; un livre de `documents/`
+  supprimé de la liste reste masqué après un redémarrage.
 
 **Lecture**
 - Lecteur intégré : EPUB, TXT, MD, et MOBI/AZW/AZW3 (texte ou BD affichée page par page).
@@ -63,8 +64,9 @@ Fonds d'écran, Échecs, Sudoku, Démineur, Snake.
   dans `revive/bin/home.revive`, et la liste md5 de Revive est mise à jour pour que
   « Revive → Install or update » continue de fonctionner.
 - Redémarrer, « Lancer l'interface Amazon », « Désactiver Revive ».
-- Journal : `/mnt/us/k4ui/k4ui.log` (rotation à 128 Ko). Réglages, positions, favoris,
-  notes, agenda et tâches : `/mnt/us/k4ui/k4ui.save`.
+- Journal : `/mnt/us/k4ui/k4ui.log` (rotation à 128 Ko). Réglages, nom, ville tapée,
+  dossiers, livres masqués, positions, favoris, notes, agenda et tâches :
+  `/mnt/us/k4ui/k4ui.save`.
 
 ## Prérequis
 
@@ -122,8 +124,13 @@ l'interface Amazon pour cette session (Revive passe alors la main à l'interface
    l'heure, le thème, la taille du texte, le contraste et l'écran de veille.
    Pour la météo et la bibliothèque en ligne : **Réglages → Connectivité → Wi-Fi**.
 
-**Mise à jour de k4ui** : recopier les deux dossiers (étape 2), puis KUAL → k4ui →
-« Installer / mettre à jour k4ui », et redémarrer.
+**Mise à jour de k4ui** : le plus simple est de prendre le fichier `k4ui-<version>.zip`
+de la page Releases, de l'extraire, puis de copier les dossiers `k4ui` et `extensions` à
+la racine de la Kindle (accepter de remplacer). Sinon, recopier les deux dossiers du
+dépôt (étape 2). Puis KUAL → k4ui → « Installer / mettre à jour k4ui », et redémarrer.
+
+**Vérifier la version installée** : Réglages → À propos → « Numéro de build » (1.1.0
+pour cette version) et première ligne de `/mnt/us/k4ui/k4ui.log` (`k4ui start 1.1.0`).
 
 **Après une mise à jour de Revive** (« Revive → Install or update » ou copie USB) :
 relancer KUAL → k4ui → « Installer / mettre à jour k4ui », puis redémarrer. Revive

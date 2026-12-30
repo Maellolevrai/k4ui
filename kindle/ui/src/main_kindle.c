@@ -4968,7 +4968,7 @@ int main(int argc, char **argv)
     mkdir_p(OWN_DIR);
     mkdir_p(OWN_LIB);
     mkdir_p(OWN_FILES);
-    klog("k4ui start");
+    klog("k4ui start " K4UI_VERSION);
     signal(SIGPIPE, SIG_IGN);
     setup_timezone();
     clock_init();

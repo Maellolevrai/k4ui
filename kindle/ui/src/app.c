@@ -430,6 +430,10 @@ struct App {
     int city;       /* index in CITIES */
     int city_custom; /* 1 = city typed on the keyboard for the weather */
     char user_name[32];
+    /* Books removed from Mes livres whose file is in documents/ (k4ui never
+     * deletes those files): their names stay here so they remain hidden. */
+    char ignored[MAX_BOOKS][256];
+    int n_ignored;
 
     /* Reading position and annotations. */
     int rd_chapter;
@@ -1242,7 +1246,7 @@ static const SetItem ITEMS_ABOUT[] = {
     INFO("Version logicielle", "Revive 0.1"),
     INFO("Version du firmware", "4.1.4"),
     INFO("Version du noyau", "2.6.35"),
-    INFO("Num\xC3\xA9" "ro de build", "0.1.0"),
+    INFO("Num\xC3\xA9" "ro de build", K4UI_VERSION),
     INFO("M\xC3\xA9" "moire disponible", "214 Mo"),
     LIVEV("Batterie", LIV_BATTERY),
     INFO("Temps de fonctionnement", "2 j 4 h"),
@@ -2643,6 +2647,23 @@ static void mark_book(App *a, int bi, int progress, const char *toast_key)
         trophy_check(a);
 }
 
+/* A book of documents/ removed from Mes livres stays hidden after a restart:
+ * the file is kept, only its name is written in the save. */
+static int ignore_find(const App *a, const char *file)
+{
+    for (int i = 0; i < a->n_ignored; i++)
+        if (!strcmp(a->ignored[i], file))
+            return 1;
+    return 0;
+}
+
+static void ignore_add(App *a, const char *file)
+{
+    if (!file || !file[0] || ignore_find(a, file) || a->n_ignored >= MAX_BOOKS)
+        return;
+    snprintf(a->ignored[a->n_ignored++], sizeof(a->ignored[0]), "%s", file);
+}
+
 /* Removes a book from the library and fixes the indices that followed it. */
 static void book_remove(App *a, int bi)
 {
@@ -3194,8 +3215,11 @@ static void key_confirm(App *a, Key k)
         if (del && bi >= 0 && bi < a->m.nbooks) {
             char title[96];
             snprintf(title, sizeof(title), "%s", a->books[bi].title);
-            if (a->books[bi].downloaded && a->books[bi].file[0])
+            if (a->books[bi].downloaded && a->books[bi].file[0]) {
                 app_library_delete(a->books[bi].file);
+            } else if (a->books[bi].file[0]) {
+                ignore_add(a, a->books[bi].file); /* documents/ file: hidden for good */
+            }
             book_remove(a, bi);
             rd_store_save(a);
             char msg[ACTION_LEN];
@@ -5616,7 +5640,7 @@ static void kbd_open(App *a, int target)
     if (target == 0)
         snprintf(a->kbd_buf, sizeof(a->kbd_buf), "%s", a->user_name);
     else if (target == 7)
-        snprintf(a->kbd_buf, sizeof(a->kbd_buf), "%s", a->wx_query);
+        a->kbd_buf[0] = '\0'; /* new city name: start empty, never append to the old one */
     else if (target == 8) {
         if (a->br_state == 3 && a->br_query[0])
             snprintf(a->kbd_buf, sizeof(a->kbd_buf), "%s", a->br_query);
@@ -5674,6 +5698,7 @@ static void kbd_commit(App *a)
 {
     if (a->kbd_target == 0) {
         snprintf(a->user_name, sizeof(a->user_name), "%.*s", (int)sizeof(a->user_name) - 1, a->kbd_buf);
+        rd_store_save(a); /* the name is kept in the save */
         char msg[80];
         snprintf(msg, sizeof(msg), "name:%s", a->user_name);
         queue_action(a, msg);
@@ -6143,6 +6168,7 @@ static void key_picker(App *a, Key k)
             int ci = a->sel - 1;
             SV(a, CAT_GENERAL, G_CITY) = (uint8_t)ci;
             setting_changed(a, CAT_GENERAL, G_CITY);
+            rd_store_save(a);
             char msg[96];
             snprintf(msg, sizeof(msg), "location:%s", a->location);
             queue_action(a, msg);
@@ -7191,6 +7217,24 @@ static void rd_store_save(App *a)
     rd_buf_raw(&b, "Y|3\n"); /* store format version: per-book records keyed by file name */
     snprintf(line, sizeof(line), "L|%d\n", a->rd_xlate_lang);
     rd_buf_raw(&b, line);
+    if (a->user_name[0]) {
+        rd_buf_raw(&b, "U|");
+        rd_buf_esc(&b, a->user_name);
+        rd_buf_ch(&b, '\n');
+    }
+    if (a->city_custom && a->wx_has_coords) {
+        /* Typed city: label, coordinates and clock offset are kept. */
+        snprintf(line, sizeof(line), "O|%.5f|%.5f|%d|%d|", a->wx_lat, a->wx_lon, a->tz_custom ? 1 : 0,
+                 a->tz_custom_min);
+        rd_buf_raw(&b, line);
+        rd_buf_esc(&b, a->location);
+        rd_buf_ch(&b, '\n');
+    }
+    for (int i = 0; i < a->n_ignored; i++) {
+        rd_buf_raw(&b, "I|");
+        rd_buf_esc(&b, a->ignored[i]);
+        rd_buf_ch(&b, '\n');
+    }
     if ((a->zl_uid[0] && a->zl_key[0]) || a->zl_email[0] || a->zl_pass[0]) {
         /* The online-library login stays on the Kindle only, never in the code. */
         rd_buf_raw(&b, "ZL|");
@@ -7440,6 +7484,9 @@ static void rd_store_load(App *a)
     int version = 1; /* old saves had no Y line: sample books came before the downloaded ones */
     int had_c = 0;
     int folders_seen = 0;
+    int have_loc = 0, loc_tz = 0, loc_tzmin = 0;
+    double loc_lat = 0, loc_lon = 0;
+    char loc_label[64] = "";
     int z_old[64], z_new[64], nz = 0;
     char *p = store;
     while (*p) {
@@ -7490,6 +7537,19 @@ static void rd_store_load(App *a)
                         nz++;
                     }
                 }
+            } else if (p[0] == 'U' && nf >= 2) {
+                rd_unesc(f[1], a->user_name, sizeof(a->user_name));
+            } else if (p[0] == 'O' && nf >= 6) {
+                loc_lat = atof(f[1]);
+                loc_lon = atof(f[2]);
+                loc_tz = atoi(f[3]);
+                loc_tzmin = atoi(f[4]);
+                rd_unesc(f[5], loc_label, sizeof(loc_label));
+                have_loc = loc_label[0] != '\0';
+            } else if (p[0] == 'I' && nf >= 2) {
+                char ig[256];
+                rd_unesc(f[1], ig, sizeof(ig));
+                ignore_add(a, ig);
             } else if (p[0] == 'F' && nf >= 2) {
                 /* Library folders saved by k4ui: the first F| line replaces the model folders. */
                 if (!folders_seen) {
@@ -7861,6 +7921,22 @@ static void rd_store_load(App *a)
         int srt = SV(a, CAT_LIBRARY, L_SORT);
         a->sort = (srt >= 0 && srt <= SORT_AUTHOR) ? srt : SORT_RECENT;
         a->rd_pag_valid = 0;
+        if (have_loc) {
+            /* Typed city saved earlier: restore it with its coordinates. */
+            a->city_custom = 1;
+            a->wx_has_coords = 1;
+            a->wx_lat = loc_lat;
+            a->wx_lon = loc_lon;
+            a->tz_custom = loc_tz ? 1 : 0;
+            a->tz_custom_min = loc_tzmin;
+            snprintf(a->location, sizeof(a->location), "%s", loc_label);
+        }
+    }
+    if (a->n_ignored > 0) {
+        /* Books removed from Mes livres stay hidden. */
+        for (int i = a->m.nbooks - 1; i >= 0; i--)
+            if (a->books[i].file[0] && ignore_find(a, a->books[i].file))
+                book_remove(a, i);
     }
     if (a->m.nbooks > a->base_books || a->rd_last_book >= 0)
         rebuild_order(a);
@@ -11406,6 +11482,7 @@ static void wx_pick_place(App *a, int idx)
     a->wx_has_coords = 1;
     a->wx_query[0] = '\0';
     snprintf(a->location, sizeof(a->location), "%s", pl.label);
+    rd_store_save(a); /* typed city kept with its coordinates */
     char msg[ACTION_LEN];
     snprintf(msg, sizeof(msg), "location:%s", a->location);
     queue_action(a, msg);
@@ -22324,7 +22401,7 @@ static void draw_boot(App *a, Gfx *g)
     gfx_text(g, F_REG, 17, (SCREEN_W - w) / 2, 716, t->sub, dots_text[phase]);
 
     if (!logo_only) {
-        const char *foot = T(a, "Interface maison \xE2\x80\x94 version 0.1");
+        const char *foot = T(a, "Interface maison \xE2\x80\x94 version " K4UI_VERSION);
         w = gfx_text_w(g, F_REG, 14, foot);
         gfx_text(g, F_REG, 14, (SCREEN_W - w) / 2, 770, t->muted, foot);
     }
