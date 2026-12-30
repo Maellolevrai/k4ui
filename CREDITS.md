@@ -43,34 +43,33 @@ k4ui s'appuie sur des projets et des services tiers. Merci à leurs auteurs.
 
 ## Fonds d'écran
 
-Les 22 fonds d'écran fournis dans `kindle/usb/revive/wallpapers/` (fichiers `rb-*.png`, 600×800 gris) sont une sélection resserrée de dessins simples et nets de la galerie communautaire **ReaderBackdrop** — <https://www.readerbackdrop.com> (téléchargés en décembre 2026, convertis pour la Kindle 4 ; 13 images à fond transparent sont enregistrées en gris + transparence). Ils remplacent les anciennes images du pack Revive et le grand pack de la 1.3.2, supprimés automatiquement au premier démarrage de k4ui 1.3.3.
+Les 21 fonds d'écran fournis dans `kindle/usb/revive/wallpapers/` (600×800 gris) sont : les 20 premiers fonds affichés sur la page d'accueil de la galerie communautaire **ReaderBackdrop** — <https://www.readerbackdrop.com> (relevés le 30 décembre 2026, convertis pour la Kindle 4 ; 13 d'entre eux sont à fond transparent), plus un fond personnel fourni par l'utilisateur (`perso-grimoire.png`, main de squelette tenant un grimoire à tête de mort, avec transparence). Toutes les images à fond transparent laissent voir la page du livre lu pendant la veille. Ce pack remplace les anciennes images du pack Revive, le grand pack de la 1.3.2 et la sélection de la 1.3.3, supprimés automatiquement au premier démarrage de k4ui 1.3.4.
 
 | Fichier | Titre sur ReaderBackdrop | Auteur | Page |
 |---|---|---|---|
-| `rb-castle-tower.png` | Castle Tower | Admin | `/backgrounds/ad738218823836e` |
-| `rb-cat-books.png` | Black cat sitting on stack of books with flowers | Admin | `/backgrounds/z5pfpwejw00fbfq` |
-| `rb-crow-books.png` | The Crow | Alephvzla | `/backgrounds/a8f2da7b6822cfb` |
-| `rb-dark-castle.png` | Dark Castle | Alephvzla | `/backgrounds/ac50cea34ec1df5` |
-| `rb-death-tarot.png` | Death Tarot card (transparent version) | Backtoreading | `/backgrounds/l9qf9wnquvd85nf` |
-| `rb-durer-knight.png` | Knight, Death and the Devil, by Albrecht Durer | JayGatsby | `/backgrounds/wratjygi2pytklo` |
-| `rb-hermit.png` | The Hermit (inspired by the Tarot card) | Backtoreading | `/backgrounds/fjabvoucrc43eb8` |
-| `rb-knight-helmet.png` | Knight 2 | jdut22 | `/backgrounds/abca00374a69315` |
-| `rb-moon-tarot.png` | The Moon Tarot Card | Backtoreading | `/backgrounds/39b7ggqcj9c5e8f` |
-| `rb-raven.png` | Raven | Fff | `/backgrounds/namnr0y4nfo9h37` |
-| `rb-reader-tarot.png` | The Reader Tarot Card (transparent card) | Backtoreading | `/backgrounds/c9likw91i4vgvhf` |
-| `rb-skeleton-flowers.png` | Skeleton | Admin | `/backgrounds/a8392d67c9d46a4` |
-| `rb-skeleton-rose.png` | Skeleton with military uniform and rose | Admin | `/backgrounds/cnock752fqadv6e` |
-| `rb-skull-border.png` | skull border soko wallpaper | sam | `/backgrounds/a5e0c3615edd287` |
-| `rb-skull-emblem.png` | Skull Axe Flail | RightHandZer0 | `/backgrounds/01k8badj7o8y0mw` |
-| `rb-skull-paint.png` | Skull | Sim | `/backgrounds/a463703b4f28ef4` |
-| `rb-tower-tarot.png` | The Tower Tarot Card | Backtoreading | `/backgrounds/fxmvcxe4s71f3wr` |
-| `rb-tree-landscape.png` | minimal landscape | nari | `/backgrounds/ab0a7893d4b97e7` |
-| `rb-void-sovereign.png` | Void Sovereign | x_R | `/backgrounds/w6u3sb8yh4cugyr` |
-| `rb-warrior-army.png` | Single warrior faces an army | Admin | `/backgrounds/31kicfsld5o838d` |
-| `rb-warrior-demon.png` | Warrior fights suspended demon | Admin | `/backgrounds/h43ndf80rudt59s` |
-| `rb-witch-moon.png` | Silhouette of witch flying on a broomstick against the moon | Admin | `/backgrounds/21h0upvw5e280g6` |
+| `rb-cat-lick.png` | cat | AquaRyel | `/backgrounds/wqozb1v6kcb1g47` |
+| `rb-totoro.png` | Totoro and Chu Totoro sketch | Admin | `/backgrounds/8qs81lcr2diy4vx` |
+| `rb-argonath.png` | The Argonath from Lord of the Rings | Krishna | `/backgrounds/r24gohc9x7y018y` |
+| `rb-five-cats.png` | Five cats sitting on a stone wall | Admin | `/backgrounds/3fn07qdu6phhwgp` |
+| `rb-gothic-arches.png` | other | AquaRyel | `/backgrounds/l0516u0o7tdt5qc` |
+| `rb-crescent-clouds.png` | Crescent moon behind stylized clouds | Admin | `/backgrounds/seony8v03i84auv` |
+| `rb-wave-kitty.png` | The Great Wave vs Kitty | Deci | `/backgrounds/5l1ql6dovsqjyjd` |
+| `rb-soot-sprites.png` | Three soot sprites holding stars | Admin | `/backgrounds/wzug2gyuwndt17f` |
+| `rb-great-wave.png` | The Great Wave | chaosmere | `/backgrounds/nnasyv94fenh1m3` |
+| `rb-cat-coffee.png` | cat | AquaRyel | `/backgrounds/zgwgbtg13v7t5y3` |
+| `rb-raccoon.png` | racoon | AquaRyel | `/backgrounds/054mx2zegvic1ou` |
+| `rb-ocean-shore.png` | Ocean Shore | chaosmere | `/backgrounds/yugsi065rfoco2x` |
+| `rb-pearl-earring.png` | Girl with a Pearl Earring | Admin | `/backgrounds/24o9il9r8xcqr26` |
+| `rb-book-stack.png` | Pretty book stack | Tasha | `/backgrounds/5kedq5htssjehde` |
+| `rb-moon-books.png` | moon | AquaRyel | `/backgrounds/b5olccx7esgohqb` |
+| `rb-moon-flowers.png` | moon | AquaRyel | `/backgrounds/sqco5f87c9k1uf1` |
+| `rb-lemons-peonies.png` | Lemons and Peonies | chaosmere | `/backgrounds/dpktfbeg3az4ev6` |
+| `rb-dragon.png` | Dragon | chaosmere | `/backgrounds/signr8wq1b3n1td` |
+| `rb-cat-collage.png` | Cat Collage | indigo | `/backgrounds/gpewabhrk75fnry` |
+| `rb-winnie-snow.png` | Winnie the poo winter scene | Mingi | `/backgrounds/5q2hbf1pe1rnuab` |
+| `perso-grimoire.png` | fond personnel de l'utilisateur | — | — |
 
-Les droits restent à leurs auteurs et à ReaderBackdrop ; usage personnel sur la Kindle.
+Les droits des images ReaderBackdrop restent à leurs auteurs et à ReaderBackdrop ; usage personnel sur la Kindle.
 
 Les noms et marques cités appartiennent à leurs propriétaires respectifs. Ce projet n'est
 pas affilié à Amazon.

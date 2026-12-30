@@ -7,7 +7,7 @@
 
 #include "gfx.h"
 
-#define K4UI_VERSION "1.3.3"
+#define K4UI_VERSION "1.3.4"
 #define MAX_BOOKS 96
 #define MAX_WALLPAPERS 96
 #define WP_THUMB_W 123

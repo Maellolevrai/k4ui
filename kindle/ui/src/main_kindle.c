@@ -3403,6 +3403,13 @@ static const char *const OBSOLETE_WALLPAPERS[] = {
     "rb-ship-waterfall.png", "rb-skull-anatomy.png", "rb-socrates.png", "rb-spine-anatomy.png",
     "rb-stag.png", "rb-tentacle-train.png", "rb-torso-anatomy.png", "rb-tree-city.png",
     "rb-witch-spires.png", "rb-wolves-moon.png", "rb-woman-sun.png",
+    /* 1.3.3 22-image selection: replaced by the ReaderBackdrop home-page pack of 1.3.4. */
+    "rb-castle-tower.png", "rb-cat-books.png", "rb-crow-books.png", "rb-dark-castle.png",
+    "rb-death-tarot.png", "rb-durer-knight.png", "rb-hermit.png", "rb-knight-helmet.png",
+    "rb-moon-tarot.png", "rb-raven.png", "rb-reader-tarot.png", "rb-skeleton-flowers.png",
+    "rb-skeleton-rose.png", "rb-skull-border.png", "rb-skull-emblem.png", "rb-skull-paint.png",
+    "rb-tower-tarot.png", "rb-tree-landscape.png", "rb-void-sovereign.png", "rb-warrior-army.png",
+    "rb-warrior-demon.png", "rb-witch-moon.png",
 };
 
 static void remove_obsolete_wallpapers(void)
