@@ -41,5 +41,28 @@ k4ui s'appuie sur des projets et des services tiers. Merci à leurs auteurs.
 - **Z-Library** — bibliothèque en ligne : service tiers, compte obligatoire ; k4ui
   n'héberge aucun livre et n'est pas affilié à ce service.
 
+## Fonds d'écran
+
+En plus des images de Revive et des packs existants, 12 fonds d'écran viennent de la
+galerie communautaire **ReaderBackdrop** — <https://www.readerbackdrop.com> (téléchargés
+en décembre 2026, convertis en 600×800 gris pour la Kindle 4 ; les images à fond
+transparent sont enregistrées en gris + transparence) :
+
+- « Knight, Death and the Devil, by Albrecht Durer » (Albrecht Dürer) — `/backgrounds/wratjygi2pytklo`
+- « Melencolia I » (Albrecht Dürer) — `/backgrounds/81o6vtlsielf18b`
+- « Architectural engraving of a grand classical interior with a dome » — `/backgrounds/t6hgb3hfqhi332e`
+- « Skeleton with military uniform and rose » — `/backgrounds/cnock752fqadv6e`
+- « Raven » — `/backgrounds/namnr0y4nfo9h37`
+- « The Crow » — `/backgrounds/a8f2da7b6822cfb`
+- « Skeleton » — `/backgrounds/a8392d67c9d46a4`
+- « The Reader Tarot Card (transparent card) » — `/backgrounds/c9likw91i4vgvhf`
+- « Death Tarot card (transparent version) » — `/backgrounds/l9qf9wnquvd85nf`
+- « Dark Castle » — `/backgrounds/ac50cea34ec1df5`
+- « Castle Tower » — `/backgrounds/ad738218823836e`
+- « Knight 2 » — `/backgrounds/abca00374a69315`
+
+Fichiers `rb-*.png` dans `kindle/usb/revive/wallpapers/`. Les droits restent à leurs
+auteurs et à ReaderBackdrop ; usage personnel sur la Kindle.
+
 Les noms et marques cités appartiennent à leurs propriétaires respectifs. Ce projet n'est
 pas affilié à Amazon.

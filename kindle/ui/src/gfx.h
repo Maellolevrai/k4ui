@@ -35,6 +35,9 @@ void gfx_frame(Gfx *g, int x, int y, int w, int h, int thickness, uint8_t v);
 void gfx_arc(Gfx *g, int cx, int cy, int r, float a0, float a1, int thickness, uint8_t v);
 /* Copies a grayscale image (src_w x src_h) to x,y,w,h; nearest-neighbor scaling. */
 void gfx_blit(Gfx *g, int x, int y, int w, int h, const uint8_t *src, int src_w, int src_h);
+/* Same, blended with an alpha plane over what is already drawn (0 = screen stays, 255 = opaque). */
+void gfx_blit_alpha(Gfx *g, int x, int y, int w, int h, const uint8_t *src, const uint8_t *alpha, int src_w,
+                    int src_h);
 
 /* Baseline y is the text baseline. Returns the advance width in pixels. */
 int gfx_text(Gfx *g, FontStyle style, int px, int x, int baseline, uint8_t color, const char *text);

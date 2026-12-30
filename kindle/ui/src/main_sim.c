@@ -266,8 +266,12 @@ static AppModel sim_model(void)
 
 /* ---- wallpapers (PNG, 600x800, 8-bit gray) ---- */
 
-static uint8_t *load_gray_png(const char *path)
+/* Decodes a 600x800 PNG to gray pixels; *alpha_out receives the alpha plane
+ * when the image has transparent pixels (NULL for an opaque image). */
+static uint8_t *load_gray_png(const char *path, uint8_t **alpha_out)
 {
+    if (alpha_out)
+        *alpha_out = NULL;
     png_image img;
     memset(&img, 0, sizeof(img));
     img.version = PNG_IMAGE_VERSION;
@@ -277,21 +281,47 @@ static uint8_t *load_gray_png(const char *path)
         png_image_free(&img);
         return NULL;
     }
-    img.format = PNG_FORMAT_GRAY;
-    uint8_t *buf = malloc((size_t)PNG_IMAGE_SIZE(img));
-    if (!buf || !png_image_finish_read(&img, NULL, buf, 0, NULL)) {
-        free(buf);
+    img.format = PNG_FORMAT_RGBA;
+    uint8_t *rgba = malloc((size_t)PNG_IMAGE_SIZE(img));
+    if (!rgba || !png_image_finish_read(&img, NULL, rgba, 0, NULL)) {
+        free(rgba);
         png_image_free(&img);
         return NULL;
     }
     png_image_free(&img);
-    return buf;
+    uint8_t *gray = malloc((size_t)SCREEN_W * SCREEN_H);
+    uint8_t *alpha = malloc((size_t)SCREEN_W * SCREEN_H);
+    if (!gray || !alpha) {
+        free(gray);
+        free(alpha);
+        free(rgba);
+        return NULL;
+    }
+    int trans = 0;
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        unsigned r = rgba[i * 4], g = rgba[i * 4 + 1], b = rgba[i * 4 + 2], a = rgba[i * 4 + 3];
+        gray[i] = (uint8_t)((299u * r + 587u * g + 114u * b + 500u) / 1000u);
+        alpha[i] = (uint8_t)a;
+        if (a < 250)
+            trans = 1;
+    }
+    free(rgba);
+    if (trans) {
+        if (alpha_out)
+            *alpha_out = alpha;
+        else
+            free(alpha);
+    } else {
+        free(alpha);
+    }
+    return gray;
 }
 
 /* Current wallpaper registry: folder, file names and decoded pixels, in step
  * with the app list so wallpapers can be deleted, imported and rescanned. */
 static char g_wp_dir[2048] = "kindle/ui/wallpapers";
 static uint8_t *g_wp_px[MAX_WALLPAPERS];
+static uint8_t *g_wp_alpha[MAX_WALLPAPERS]; /* alpha plane or NULL (opaque) */
 static char g_wp_names[MAX_WALLPAPERS][260];
 static int g_wp_n;
 
@@ -303,8 +333,12 @@ static int name_cmp(const void *a, const void *b)
 /* Scans g_wp_dir, decodes every valid 600x800 PNG and refreshes the registry. */
 static int wallpapers_scan(void)
 {
-    for (int i = 0; i < g_wp_n; i++)
+    for (int i = 0; i < g_wp_n; i++) {
         free(g_wp_px[i]);
+        free(g_wp_alpha[i]);
+        g_wp_px[i] = NULL;
+        g_wp_alpha[i] = NULL;
+    }
     g_wp_n = 0;
     char pattern[2200];
     snprintf(pattern, sizeof(pattern), "%s/*.png", g_wp_dir);
@@ -324,11 +358,14 @@ static int wallpapers_scan(void)
     for (int i = 0; i < n && g_wp_n < MAX_WALLPAPERS; i++) {
         char path[2400];
         snprintf(path, sizeof(path), "%.2047s/%.259s", g_wp_dir, names[i]);
-        uint8_t *px = load_gray_png(path);
+        uint8_t *al = NULL;
+        uint8_t *px = load_gray_png(path, &al);
         if (!px)
             continue;
         snprintf(g_wp_names[g_wp_n], sizeof(g_wp_names[0]), "%s", names[i]);
-        g_wp_px[g_wp_n++] = px;
+        g_wp_px[g_wp_n] = px;
+        g_wp_alpha[g_wp_n] = al;
+        g_wp_n++;
     }
     return g_wp_n;
 }
@@ -341,6 +378,13 @@ static void load_wallpapers(const char *dir, AppModel *m)
         m->wallpapers[i] = g_wp_px[i];
     m->n_wallpapers = loaded;
     printf("wallpapers: %d\n", loaded);
+}
+
+const uint8_t *app_wallpaper_alpha(int index)
+{
+    if (index < 0 || index >= g_wp_n)
+        return NULL;
+    return g_wp_alpha[index];
 }
 
 int app_wallpapers_reload(const uint8_t **out, const uint8_t **thumbs, int max)

@@ -16,6 +16,9 @@ k4ui utilise aussi les polices et le certificat HTTPS fournis par **KOReader**.
 - Widgets : Agenda, Tâches, Notes, Météo, Trophées, Stockage, Batterie.
 - Statistiques de lecture (jours de suite, pages, minutes) et personnalisation de
   l'accueil (couverture, widgets, statistiques).
+- La disposition des widgets (taille, position, options), la personnalisation de
+  l'accueil, les onglets visibles et les réglages de la page Applications restent
+  enregistrés après un redémarrage.
 
 **Mes livres**
 - Affiche les livres de `/mnt/us/documents` (sous-dossiers compris) et ceux téléchargés
@@ -65,8 +68,13 @@ Fonds d'écran, Échecs, Sudoku, Démineur, Snake.
 - Wi-Fi (mot de passe affiché en clair et enregistré) et mode avion.
 - Heure : horloge interne + synchronisation HTTP ; météo par ville ; interface en
   6 langues (français, anglais, espagnol, allemand, italien, portugais).
-- Écran E-Ink : rafraîchissement complet, contraste, écrans de veille (images de Revive
-  et import d'images 600×800 depuis `/mnt/us/k4ui/files/`).
+- Écran E-Ink : rafraîchissement complet, contraste.
+- Écran de veille : 72 fonds d'écran 600×800 fournis (dont 12 ajoutés depuis
+  ReaderBackdrop : gravures, tarots, châteaux, corbeaux et dessins à fond transparent),
+  import d'images PNG/JPG 600×800 depuis `/mnt/us/k4ui/files/`. Avec un fond transparent,
+  la mise en veille dans un livre laisse le texte de la page visible derrière le dessin.
+  Le mode de rotation (chaque veille, jour, semaine, fixe) et l'historique des images
+  sont conservés après un redémarrage.
 
 **Système**
 - KUAL installe k4ui comme écran d'accueil de Revive : `revive/bin/home` est sauvegardé
@@ -74,7 +82,9 @@ Fonds d'écran, Échecs, Sudoku, Démineur, Snake.
   « Revive → Install or update » continue de fonctionner.
 - Redémarrer, « Lancer l'interface Amazon », « Désactiver Revive ».
 - Journal : `/mnt/us/k4ui/k4ui.log` (rotation à 128 Ko). Réglages, nom, ville tapée,
-  dossiers, livres masqués, positions, favoris, notes, agenda et tâches :
+  dossiers, livres masqués, positions, favoris, notes, agenda, tâches, widgets (taille,
+  position, options), onglets visibles, page Applications, image et historique des fonds
+  d'écran, options des applications (dictionnaire, traducteur, jeux) :
   `/mnt/us/k4ui/k4ui.save`.
 
 ## Prérequis
@@ -134,12 +144,14 @@ l'interface Amazon pour cette session (Revive passe alors la main à l'interface
    Pour la météo et la bibliothèque en ligne : **Réglages → Connectivité → Wi-Fi**.
 
 **Mise à jour de k4ui** : le plus simple est de prendre le fichier `k4ui-<version>.zip`
-de la page Releases, de l'extraire, puis de copier les dossiers `k4ui` et `extensions` à
-la racine de la Kindle (accepter de remplacer). Sinon, recopier les deux dossiers du
-dépôt (étape 2). Puis KUAL → k4ui → « Installer / mettre à jour k4ui », et redémarrer.
+de la page Releases, de l'extraire, puis de copier les dossiers `k4ui`, `extensions` et
+`revive` à la racine de la Kindle (accepter de remplacer). Le dossier `revive` du zip ne
+contient que les nouveaux fonds d'écran : il fusionne avec le dossier Revive déjà
+présent. Sinon, recopier les deux dossiers du dépôt (étape 2). Puis KUAL → k4ui →
+« Installer / mettre à jour k4ui », et redémarrer.
 
-**Vérifier la version installée** : Réglages → À propos → « Numéro de build » (1.3.0
-pour cette version) et première ligne de `/mnt/us/k4ui/k4ui.log` (`k4ui start 1.3.0`).
+**Vérifier la version installée** : Réglages → À propos → « Numéro de build » (1.3.1
+pour cette version) et première ligne de `/mnt/us/k4ui/k4ui.log` (`k4ui start 1.3.1`).
 
 **Après une mise à jour de Revive** (« Revive → Install or update » ou copie USB) :
 relancer KUAL → k4ui → « Installer / mettre à jour k4ui », puis redémarrer. Revive
@@ -167,7 +179,9 @@ réécrit `revive/bin/home` à chaque installation.
   Wi-Fi. L'heure se met à jour toute seule au premier accès Internet.
 - **Un livre ne s'ouvre pas** : le lecteur intégré lit EPUB, TXT, MD et MOBI/AZW/AZW3.
 - **Écrans de veille** : déposer des images PNG ou JPG 600×800 dans
-  `/mnt/us/k4ui/files/`, puis Réglages → Écran de veille.
+  `/mnt/us/k4ui/files/`, puis Applications → Fonds d'écran → Menu → « Ajouter depuis les
+  fichiers ». Un PNG à fond transparent affiche le dessin par-dessus la page du livre
+  quand la Kindle se met en veille dans un livre.
 - Ne pas réinitialiser la Kindle : ce n'est pas nécessaire pour k4ui et cela efface
   tous les réglages et les livres.
 
@@ -221,6 +235,7 @@ kindle/ui/build-kindle.sh    compilation du binaire Kindle
 kindle/ui/build-sim.sh       compilation du simulateur PC
 kindle/usb/k4ui/             à copier dans /mnt/us/k4ui/ (binaire + README)
 kindle/usb/extensions/k4ui/  à copier dans /mnt/us/extensions/k4ui/ (menu KUAL + installeur)
+kindle/usb/revive/wallpapers/  nouveaux fonds d'écran (dossier revive à fusionner sur la Kindle)
 .tools/setup.sh              installe la chaîne de compilation (Windows + Git Bash)
 ```
 
@@ -234,6 +249,9 @@ kindle/usb/extensions/k4ui/  à copier dans /mnt/us/extensions/k4ui/ (menu KUAL 
 - Bibliothèques liées : FreeType (licence FreeType / GPLv2), mbedTLS 2.28.8
   (Apache-2.0), zlib 1.3.1 (licence zlib). `stb_image.h` : domaine public / MIT
   (© 2017 Sean Barrett).
+- **ReaderBackdrop** — <https://www.readerbackdrop.com> : 12 fonds d'écran de sa
+  galerie communautaire (gravures, tarots, châteaux, corbeaux, dessins à fond
+  transparent), adaptés en 600×800 pour la Kindle 4.
 - Services en ligne utilisés : Open-Meteo (météo et géocodage), Wikipédia,
   freedictionaryapi.com (dictionnaire), Google Translate et MyMemory (traduction),
   DuckDuckGo Lite / Bing / Mojeek (recherche), Z-Library (bibliothèque en ligne).

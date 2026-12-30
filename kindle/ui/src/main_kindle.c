@@ -3352,6 +3352,8 @@ static char g_wp_dir[256];
 static char g_wp_names[MAX_WALLPAPERS][96];
 static int g_wp_n;
 static uint8_t g_wp_cur[SCREEN_W * SCREEN_H];
+static uint8_t g_wp_cur_alpha[SCREEN_W * SCREEN_H];
+static int g_wp_cur_trans; /* 1 = the loaded wallpaper has transparent pixels */
 static uint8_t g_wp_thumbs[MAX_WALLPAPERS][WP_THUMB_W * WP_THUMB_H];
 static unsigned char g_wp_has_thumb[MAX_WALLPAPERS];
 static int g_wp_loaded = -1;
@@ -3412,20 +3414,31 @@ static int load_wallpaper_full(int idx)
     char full[512];
     snprintf(full, sizeof(full), "%s/%s", g_wp_dir, g_wp_names[idx]);
     int w = 0, h = 0, comp = 0;
-    unsigned char *img = stbi_load(full, &w, &h, &comp, 1);
+    /* 4 channels: gray ink and the alpha plane of transparent PNG wallpapers. */
+    unsigned char *img = stbi_load(full, &w, &h, &comp, 4);
     if (!img) {
         klog("wallpaper %s load failed: %s", g_wp_names[idx], stbi_failure_reason());
         g_wp_loaded = -1;
+        g_wp_cur_trans = 0;
         return 0;
     }
     if (w != SCREEN_W || h != SCREEN_H) {
         klog("wallpaper %s skipped: %dx%d", g_wp_names[idx], w, h);
         stbi_image_free(img);
         g_wp_loaded = -1;
+        g_wp_cur_trans = 0;
         return 0;
     }
-    memcpy(g_wp_cur, img, SCREEN_W * SCREEN_H);
+    int trans = 0;
+    for (int i = 0; i < SCREEN_W * SCREEN_H; i++) {
+        unsigned r = img[i * 4], g = img[i * 4 + 1], b = img[i * 4 + 2], a = img[i * 4 + 3];
+        g_wp_cur[i] = (uint8_t)((299u * r + 587u * g + 114u * b + 500u) / 1000u);
+        g_wp_cur_alpha[i] = (uint8_t)a;
+        if (a < 250)
+            trans = 1;
+    }
     stbi_image_free(img);
+    g_wp_cur_trans = trans;
     g_wp_loaded = idx;
     return 1;
 }
@@ -3446,7 +3459,7 @@ static int make_thumb(int idx)
     char full[512];
     snprintf(full, sizeof(full), "%s/%s", g_wp_dir, g_wp_names[idx]);
     int w = 0, h = 0, comp = 0;
-    unsigned char *img = stbi_load(full, &w, &h, &comp, 1);
+    unsigned char *img = stbi_load(full, &w, &h, &comp, 4);
     if (!img || w <= 0 || h <= 0) {
         klog("wallpaper thumb %s failed: %s", g_wp_names[idx], stbi_failure_reason());
         if (img)
@@ -3457,7 +3470,12 @@ static int make_thumb(int idx)
         int sy = (y * h) / WP_THUMB_H;
         for (int x = 0; x < WP_THUMB_W; x++) {
             int sx = (x * w) / WP_THUMB_W;
-            g_wp_thumbs[idx][y * WP_THUMB_W + x] = img[sy * w + sx];
+            const unsigned char *p = img + ((size_t)sy * (size_t)w + (size_t)sx) * 4;
+            unsigned lum = (299u * p[0] + 587u * p[1] + 114u * p[2] + 500u) / 1000u;
+            unsigned a = p[3];
+            /* Transparent paper is white on the thumbnail, like on the sleep screen. */
+            g_wp_thumbs[idx][y * WP_THUMB_W + x] =
+                (uint8_t)((lum * a + 255u * (255u - a) + 127u) / 255u);
         }
     }
     stbi_image_free(img);
@@ -3483,6 +3501,13 @@ int app_wallpapers_reload(const uint8_t **out, const uint8_t **thumbs, int max)
         g_wp_loaded = -1;
     klog("wallpapers reloaded: %d in %s", n, g_wp_dir);
     return n > max ? max : n;
+}
+
+const uint8_t *app_wallpaper_alpha(int index)
+{
+    if (index < 0 || index >= g_wp_n || !g_wp_cur_trans || g_wp_loaded != index)
+        return NULL;
+    return g_wp_cur_alpha;
 }
 
 int app_wallpaper_list(char names[][64], int max)

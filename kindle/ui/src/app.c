@@ -2776,6 +2776,16 @@ static int pick_wallpaper(App *a)
     return idx;
 }
 
+/* Day counter for the daily/weekly wallpaper rotation: real date when the
+ * clock is valid, so the rotation holds across restarts. */
+static int wp_day_number(const App *a)
+{
+    if (a->today_y >= 2020 && a->today_y <= 2100 && a->today_m >= 1 && a->today_m <= 12 && a->today_d >= 1 &&
+        a->today_d <= 31)
+        return a->today_y * 372 + a->today_m * 31 + a->today_d;
+    return a->now / 86400000;
+}
+
 static void choose_wallpaper(App *a)
 {
     int n = a->n_wallpapers;
@@ -2783,7 +2793,7 @@ static void choose_wallpaper(App *a)
         a->wp_index = -1;
         return;
     }
-    int day = a->now / 86400000;
+    int day = wp_day_number(a);
     int week = day / 7;
     int change = 0;
     switch (a->wp_mode) {
@@ -3620,6 +3630,7 @@ static void queue_widgets_action(App *a)
         if (len > (int)sizeof(msg) - 1)
             len = (int)sizeof(msg) - 1;
     }
+    rd_store_save(a); /* widget layout and options are kept across restarts */
     queue_action(a, msg);
 }
 
@@ -3887,6 +3898,7 @@ static void key_home(App *a, Key k)
             home_reorder(a);
             a->sel = home_slot_of(a, kind);
             home_ensure_visible(a, a->sel);
+            rd_store_save(a);
         }
         return;
     }
@@ -4145,10 +4157,12 @@ static void key_customize(App *a, Key k)
     } else if (k == KEY_SELECT) {
         if (a->sel == CUST_COVER) {
             a->home_cover = !a->home_cover;
+            rd_store_save(a);
         } else if (a->sel == CUST_WIDGETS) {
             open_sub(a, SUB_WIDGETS);
         } else if (a->sel == CUST_STATS) {
             a->home_stats = !a->home_stats;
+            rd_store_save(a);
         }
     } else if (k == KEY_BACK || k == KEY_MENU) {
         a->sub = SUB_NONE;
@@ -4163,6 +4177,7 @@ static void library_set_sort(App *a, int v)
     SV(a, CAT_LIBRARY, L_SORT) = (uint8_t)v;
     a->sort = (SortMode)v;
     rebuild_order(a);
+    rd_store_save(a);
     queue_action(a, v == SORT_TITLE ? "sort:title" : v == SORT_AUTHOR ? "sort:author" : "sort:recent");
 }
 
@@ -4181,8 +4196,10 @@ static void key_books_customize(App *a, Key k)
     } else if (k == KEY_SELECT) {
         if (a->sel == BC_DURATION) {
             a->lib_duration = !a->lib_duration;
+            rd_store_save(a);
         } else if (a->sel == BC_COVER) {
             SV(a, CAT_LIBRARY, L_COVERS) = (uint8_t)!SV(a, CAT_LIBRARY, L_COVERS);
+            rd_store_save(a);
         } else if (a->sel == BC_LAYOUT || a->sel == BC_SORT || a->sel == BC_FILTER) {
             /* Choice rows open a submenu with the options. */
             int cur = SV(a, CAT_LIBRARY, bc_setting_row(a->sel));
@@ -4514,6 +4531,7 @@ static void key_apps_vis(App *a, Key k)
         char msg[ACTION_LEN];
         snprintf(msg, sizeof(msg), "app-visible:%s:%s", APPS[a->sel].name, shown ? "off" : "on");
         queue_action(a, msg);
+        rd_store_save(a);
         toast(a, shown ? T(a, "Application masqu\xC3\xA9" "e") : T(a, "Application affich\xC3\xA9" "e"));
         apps_clamp(a);
     } else if (k == KEY_BACK) {
@@ -4557,6 +4575,7 @@ static void key_apps_cust(App *a, Key k)
             char msg[64];
             snprintf(msg, sizeof(msg), "app-sort:%d", a->apps_sort);
             queue_action(a, msg);
+            rd_store_save(a);
             toast(a, T(a, OPT_APPS_SORT[a->apps_sort]));
         } else if (a->sel == AC_VISIBLE) {
             a->sub = SUB_APPS_VIS;
@@ -4568,6 +4587,7 @@ static void key_apps_cust(App *a, Key k)
             queue_action(a, "apps:reset");
             toast(a, T(a, "Applications r\xC3\xA9" "initialis\xC3\xA9" "es"));
         }
+        rd_store_save(a);
     } else if (k == KEY_BACK) {
         a->sub = SUB_NONE;
         a->sel = 0;
@@ -4591,6 +4611,7 @@ static void key_menu_apps(App *a, int choice)
     } else if (choice == 2) {
         a->apps_icons = !a->apps_icons;
         queue_action(a, a->apps_icons ? "app-icons:on" : "app-icons:off");
+        rd_store_save(a);
         toast(a, T(a, a->apps_icons ? "Ic\xC3\xB4nes affich\xC3\xA9" "es" : "Ic\xC3\xB4nes masqu\xC3\xA9" "es"));
     } else if (choice == 3) {
         a->apps_sort = (a->apps_sort + 1) % 3;
@@ -4599,6 +4620,7 @@ static void key_menu_apps(App *a, int choice)
         char msg[64];
         snprintf(msg, sizeof(msg), "app-sort:%d", a->apps_sort);
         queue_action(a, msg);
+        rd_store_save(a);
         toast(a, T(a, OPT_APPS_SORT[a->apps_sort]));
     } else if (choice == 4) {
         /* Refresh apps: reload the live weather data when a city is set. */
@@ -5112,6 +5134,7 @@ static void key_tabs_chooser(App *a, Key k)
         char msg[64];
         snprintf(msg, sizeof(msg), "tab-%s:%s", tab_name(id), a->tab_on[id] ? "on" : "off");
         queue_action(a, msg);
+        rd_store_save(a);
         toast(a, a->tab_on[id] ? T(a, "Onglet affich\xC3\xA9") : T(a, "Onglet masqu\xC3\xA9"));
     } else if (k == KEY_BACK) {
         a->sub = SUB_NONE;
@@ -6227,6 +6250,7 @@ static void key_picker(App *a, Key k)
         if (p == 1) {
             SV(a, CAT_GENERAL, G_COUNTRY) = (uint8_t)a->sel;
             setting_changed(a, CAT_GENERAL, G_COUNTRY);
+            rd_store_save(a);
             toast(a, T(a, COUNTRIES[a->country].name));
         } else if (p == 2) {
             if (a->sel == 0) {
@@ -6246,6 +6270,7 @@ static void key_picker(App *a, Key k)
         } else if (p == 3) {
             SV(a, CAT_GENERAL, G_LANG) = (uint8_t)a->sel;
             setting_changed(a, CAT_GENERAL, G_LANG);
+            rd_store_save(a);
         } else if (p == 4 && a->set_cat >= 0 && a->set_cat < SET_CAT_COUNT) {
             const SetItem *it = &SET_CATS[a->set_cat].items[a->picker_row];
             SV(a, a->set_cat, a->picker_row) = (uint8_t)a->sel;
@@ -6255,10 +6280,12 @@ static void key_picker(App *a, Key k)
                 toast(a, T(a, it->opts[a->sel]));
         } else if (p == 5 && (a->picker_row == BC_LAYOUT || a->picker_row == BC_SORT || a->picker_row == BC_FILTER)) {
             int row = bc_setting_row(a->picker_row);
-            if (a->picker_row == BC_SORT)
+            if (a->picker_row == BC_SORT) {
                 library_set_sort(a, a->sel);
-            else
+            } else {
                 SV(a, CAT_LIBRARY, row) = (uint8_t)a->sel;
+                rd_store_save(a);
+            }
             toast(a, T(a, bc_options(a->picker_row)[a->sel]));
         } else if (p == 6) {
             wx_pick_place(a, a->sel);
@@ -7284,7 +7311,7 @@ static void rd_store_save(App *a)
     RdBuf b = {store, 0, sizeof(store)};
     store[0] = '\0';
     char line[160];
-    rd_buf_raw(&b, "Y|3\n"); /* store format version: per-book records keyed by file name */
+    rd_buf_raw(&b, "Y|4\n"); /* store format version: per-book records keyed by file name */
     snprintf(line, sizeof(line), "L|%d\n", a->rd_xlate_lang);
     rd_buf_raw(&b, line);
     if (a->user_name[0]) {
@@ -7430,6 +7457,49 @@ static void rd_store_save(App *a)
         snprintf(line, sizeof(line), "C|%d|%d\n", i, a->set_state[i]);
         rd_buf_raw(&b, line);
     }
+    /* Home widgets: all sizes and options of the catalog, plus the active list. */
+    snprintf(line, sizeof(line), "q|N|%d\n", a->n_widgets);
+    rd_buf_raw(&b, line);
+    for (int k = 0; k < HW_COUNT; k++) {
+        snprintf(line, sizeof(line), "q|%d|%d|%d|%d|%d|%d|%d\n", k, a->wg_col[k], a->wg_row[k], a->wg_w[k],
+                 a->wg_h[k], a->wg_opt[k], home_active(a, k) ? 1 : 0);
+        rd_buf_raw(&b, line);
+    }
+    /* Home, Mes livres and Apps display options. */
+    snprintf(line, sizeof(line), "d|%d|%d|%d|%d|%d|%d|%d|%u\n", a->home_cover ? 1 : 0, a->home_stats ? 1 : 0,
+             a->lib_duration ? 1 : 0, a->apps_icons ? 1 : 0, a->apps_desc ? 1 : 0, a->apps_layout ? 1 : 0,
+             a->apps_sort, a->apps_hidden);
+    rd_buf_raw(&b, line);
+    /* Dictionary, translator, Wikipedia, games options. */
+    snprintf(line, sizeof(line), "e|%d|%d|%d|%d|%d|%d|%d|%d|%d\n", a->dict_lang, a->tr_src, a->tr_tgt, a->wiki_lang,
+             a->ch_depth, a->ch_show_moves ? 1 : 0, a->sn_speed, a->sn_best, a->sd_diff);
+    rd_buf_raw(&b, line);
+    /* Visible tabs and recent apps. */
+    {
+        unsigned mask = 0;
+        for (int i = 0; i < TAB_COUNT; i++)
+            if (a->tab_on[i])
+                mask |= 1u << i;
+        snprintf(line, sizeof(line), "t|%u\n", mask);
+        rd_buf_raw(&b, line);
+    }
+    if (a->apps_recent_n > 0) {
+        rd_buf_raw(&b, "a|");
+        for (int i = 0; i < a->apps_recent_n && i < APP_COUNT; i++) {
+            snprintf(line, sizeof(line), "%s%d", i ? "|" : "", a->apps_recent[i]);
+            rd_buf_raw(&b, line);
+        }
+        rd_buf_ch(&b, '\n');
+    }
+    /* Wallpaper shown, rotation markers and recent history. */
+    snprintf(line, sizeof(line), "y|%d|%d|%d|%d|%d", a->wp_index, a->wp_last_day, a->wp_last_week, a->wp_hist_n,
+             a->wp_hist_pos);
+    rd_buf_raw(&b, line);
+    for (int i = 0; i < WP_HIST; i++) {
+        snprintf(line, sizeof(line), "|%d", a->wp_hist[i]);
+        rd_buf_raw(&b, line);
+    }
+    rd_buf_ch(&b, '\n');
     /* Agenda and tasks: a marker lets an emptied list stay empty after a restart. */
     rd_buf_raw(&b, "A|\n");
     for (int i = 0; i < a->nevents; i++) {
@@ -7554,6 +7624,7 @@ static void rd_store_load(App *a)
     int version = 1; /* old saves had no Y line: sample books came before the downloaded ones */
     int had_c = 0;
     int folders_seen = 0;
+    int widgets_seen = 0;
     int have_loc = 0, loc_tz = 0, loc_tzmin = 0;
     double loc_lat = 0, loc_lon = 0;
     char loc_label[64] = "";
@@ -7564,8 +7635,8 @@ static void rd_store_load(App *a)
         if (e)
             *e = '\0';
         if ((p[0] && p[1] == '|') || (p[0] == 'Z' && p[1] == 'L' && p[2] == '|')) {
-            char *f[20];
-            int nf = rd_split(p, f, 20);
+            char *f[32];
+            int nf = rd_split(p, f, 32);
             /* Old indices of downloaded books started after the 17 sample books; map them. */
             int legacy = version < 2;
             int map_bi = -1;
@@ -7957,12 +8028,114 @@ static void rd_store_load(App *a)
                     rd_strlcpy(a->rd_vocab_w[a->rd_vocab_n], sizeof(a->rd_vocab_w[0]), w);
                     a->rd_vocab_n++;
                 }
+            } else if (p[0] == 'q' && nf >= 3) {
+                if (f[1][0] == 'N' && f[1][1] == '\0') {
+                    /* Widget layout: the active list is rebuilt from the records below. */
+                    a->n_widgets = 0;
+                    widgets_seen = 1;
+                } else if (nf >= 8) {
+                    int k = atoi(f[1]), c = atoi(f[2]), r = atoi(f[3]), w = atoi(f[4]), h = atoi(f[5]);
+                    int o = atoi(f[6]), act = atoi(f[7]) != 0;
+                    if (k >= 0 && k < HW_COUNT) {
+                        if (w < 1) w = 1;
+                        if (w > HOME_COLS) w = HOME_COLS;
+                        if (h < 1) h = 1;
+                        if (h > 2) h = 2;
+                        if (c < 0) c = 0;
+                        if (c + w > HOME_COLS) c = HOME_COLS - w;
+                        if (r < 0) r = 0;
+                        if (r + h > HOME_GRID_MAX_ROWS) r = HOME_GRID_MAX_ROWS - h;
+                        a->wg_col[k] = (int8_t)c;
+                        a->wg_row[k] = (int8_t)r;
+                        a->wg_w[k] = (uint8_t)w;
+                        a->wg_h[k] = (uint8_t)h;
+                        a->wg_opt[k] = (uint8_t)(o < 0 ? 0 : o > 255 ? 255 : o);
+                        if (act && !home_active(a, k) && a->n_widgets < HW_COUNT) {
+                            if (!home_cell_free(a, k, c, r, w, h)) {
+                                int nc = 0, nr = 0;
+                                if (!home_find_spot(a, k, w, h, &nc, &nr)) {
+                                    w = 1;
+                                    h = 1;
+                                    if (!home_find_spot(a, k, 1, 1, &nc, &nr))
+                                        continue;
+                                    a->wg_w[k] = 1;
+                                    a->wg_h[k] = 1;
+                                }
+                                a->wg_col[k] = (int8_t)nc;
+                                a->wg_row[k] = (int8_t)nr;
+                            }
+                            a->widgets[a->n_widgets++] = (uint8_t)k;
+                        }
+                    }
+                }
+            } else if (p[0] == 'd' && nf >= 9) {
+                a->home_cover = atoi(f[1]) != 0;
+                a->home_stats = atoi(f[2]) != 0;
+                a->lib_duration = atoi(f[3]) != 0;
+                a->apps_icons = atoi(f[4]) != 0;
+                a->apps_desc = atoi(f[5]) != 0;
+                a->apps_layout = atoi(f[6]) != 0;
+                int as = atoi(f[7]);
+                a->apps_sort = as < 0 ? 0 : as > 2 ? 2 : as;
+                a->apps_hidden = (unsigned)strtoul(f[8], NULL, 10);
+            } else if (p[0] == 'e' && nf >= 10) {
+                int v;
+                v = atoi(f[1]);
+                if (v >= 0 && v < RD_LANG_COUNT) a->dict_lang = v;
+                v = atoi(f[2]);
+                if (v >= 0 && v < RD_LANG_COUNT) a->tr_src = v;
+                v = atoi(f[3]);
+                if (v >= 0 && v < RD_LANG_COUNT) a->tr_tgt = v;
+                v = atoi(f[4]);
+                if (v >= 0 && v < RD_LANG_COUNT) a->wiki_lang = v;
+                v = atoi(f[5]);
+                if (v >= 0 && v < 3) a->ch_depth = v;
+                a->ch_show_moves = atoi(f[6]) != 0;
+                v = atoi(f[7]);
+                if (v >= 0 && v < 3) a->sn_speed = v;
+                v = atoi(f[8]);
+                a->sn_best = v < 0 ? 0 : v;
+                v = atoi(f[9]);
+                if (v >= 0 && v < 3) a->sd_diff = v;
+            } else if (p[0] == 't' && nf >= 2) {
+                unsigned long mask = strtoul(f[1], NULL, 10);
+                for (int i = 0; i < TAB_COUNT; i++)
+                    a->tab_on[i] = tab_locked(i) ? 1 : (int)((mask >> i) & 1u);
+            } else if (p[0] == 'a' && nf >= 2) {
+                a->apps_recent_n = 0;
+                for (int i = 1; i < nf && a->apps_recent_n < APP_COUNT; i++) {
+                    int idx = atoi(f[i]);
+                    int dup = 0;
+                    for (int j = 0; j < a->apps_recent_n; j++)
+                        if (a->apps_recent[j] == idx)
+                            dup = 1;
+                    if (idx >= 0 && idx < APP_COUNT && !dup)
+                        a->apps_recent[a->apps_recent_n++] = idx;
+                }
+            } else if (p[0] == 'y' && nf >= 6) {
+                int wi = atoi(f[1]);
+                a->wp_index = (wi >= 0 && wi < a->n_wallpapers) ? wi : -1;
+                a->wp_last_day = atoi(f[2]);
+                a->wp_last_week = atoi(f[3]);
+                int hn = atoi(f[4]);
+                if (hn < 0) hn = 0;
+                if (hn > WP_HIST) hn = WP_HIST;
+                a->wp_hist_n = hn;
+                int hp = atoi(f[5]);
+                if (hp < 0 || hp >= WP_HIST) hp = 0;
+                a->wp_hist_pos = hp;
+                for (int i = 0; i < WP_HIST; i++) {
+                    int v = 6 + i < nf ? atoi(f[6 + i]) : 0;
+                    a->wp_hist[i] = (v >= 0 && v < a->n_wallpapers) ? v : 0;
+                }
             }
         }
         if (!e)
             break;
         p = e + 1;
     }
+    if (widgets_seen)
+        home_reorder(a); /* saved widgets keep their reading order (row, then column) */
     if (folders_seen)
         folders_resort(a); /* folder rows and book bits stay in A-Z order */
     mstat_roll(a);
@@ -18736,6 +18909,7 @@ static void key_dict_app(App *a, Key k)
             move_sel(&a->dict_sel, &a->dict_top, RD_LANG_COUNT, vis, 1);
         else if (k == KEY_SELECT && a->dict_sel >= 0 && a->dict_sel < RD_LANG_COUNT) {
             a->dict_lang = a->dict_sel;
+            rd_store_save(a);
             toast(a, RD_LANGS[a->dict_lang].name);
             if (a->dict_word[0]) {
                 a->rd_word_idx = rd_dict_ensure(a, a->dict_word, RD_LANGS[a->dict_lang].code);
@@ -19026,6 +19200,7 @@ static void key_translate_app(App *a, Key k)
                 int sw = a->tr_src;
                 a->tr_src = a->tr_tgt;
                 a->tr_tgt = sw;
+                rd_store_save(a);
                 a->tr_mode = 0;
                 if (a->tr_in[0])
                     translate_app_run(a, a->tr_in);
@@ -19053,6 +19228,7 @@ static void key_translate_app(App *a, Key k)
                 a->tr_src = a->tr_sel;
             else
                 a->tr_tgt = a->tr_sel;
+            rd_store_save(a);
             toast(a, RD_LANGS[a->tr_sel].name);
             a->tr_mode = 0;
             a->tr_focus = which == 1 ? 0 : 1;
@@ -19340,6 +19516,7 @@ static void key_wiki_app(App *a, Key k)
             move_sel(&a->wiki_sel, &a->wiki_top, RD_LANG_COUNT, vis, 1);
         else if (k == KEY_SELECT && a->wiki_sel >= 0 && a->wiki_sel < RD_LANG_COUNT) {
             a->wiki_lang = a->wiki_sel;
+            rd_store_save(a);
             toast(a, RD_LANGS[a->wiki_lang].name);
             a->wiki_mode = a->wiki_return < 0 ? 0 : 4;
             a->wiki_return = 0;
@@ -20827,6 +21004,7 @@ static void wp_set_mode(App *a, int mode)
 {
     a->wp_mode = (WallpaperMode)mode;
     SV(a, CAT_SLEEP, S_ROTATION) = (uint8_t)mode;
+    rd_store_save(a);
     queue_action(a, mode == WP_DAILY ? "wallpaper-mode:daily" : mode == WP_WEEKLY ? "wallpaper-mode:weekly"
                       : mode == WP_FIXED ? "wallpaper-mode:fixed" : "wallpaper-mode:every-sleep");
     toast(a, T(a, wp_mode_key(mode)));
@@ -20991,11 +21169,13 @@ static void key_wallpaper_app(App *a, Key k)
                 char msg[48];
                 snprintf(msg, sizeof(msg), "set:%d.%d=%d", CAT_SLEEP, row, SV(a, CAT_SLEEP, row));
                 queue_action(a, msg);
+                rd_store_save(a);
             } else if (m == 5) {
                 if (n > 0)
                     a->wp_index = a->wp_app_sel;
                 a->wp_app_menu = 0;
                 a->sleep_preview = 1;
+                rd_store_save(a);
                 if (a->wp_index >= 0) {
                     char wmsg[64];
                     snprintf(wmsg, sizeof(wmsg), "wallpaper:%d/%d", a->wp_index + 1, n);
@@ -21032,6 +21212,7 @@ static void key_wallpaper_app(App *a, Key k)
             char msg[64];
             snprintf(msg, sizeof(msg), "wallpaper:%d/%d", a->wp_index + 1, n);
             queue_action(a, msg);
+            rd_store_save(a);
             toast(a, T(a, "Fond d’écran défini"));
         } else if (k == KEY_MENU) {
             a->wp_app_menu = 1;
@@ -21111,10 +21292,14 @@ static void draw_wallpaper_app(App *a, Gfx *g)
             idx = 0;
         if (idx >= n)
             idx = n - 1;
-        if (n > 0 && a->wallpapers[idx])
-            gfx_blit(g, 0, 0, SCREEN_W, SCREEN_H, a->wallpapers[idx], SCREEN_W, SCREEN_H);
-        else
-            gfx_fill(g, 0, 0, SCREEN_W, SCREEN_H, t->bg);
+        gfx_fill(g, 0, 0, SCREEN_W, SCREEN_H, t->bg);
+        if (n > 0 && a->wallpapers[idx]) {
+            const uint8_t *alpha = app_wallpaper_alpha(idx);
+            if (alpha)
+                gfx_blit_alpha(g, 0, 0, SCREEN_W, SCREEN_H, a->wallpapers[idx], alpha, SCREEN_W, SCREEN_H);
+            else
+                gfx_blit(g, 0, 0, SCREEN_W, SCREEN_H, a->wallpapers[idx], SCREEN_W, SCREEN_H);
+        }
         gfx_fill(g, 0, 0, SCREEN_W, 36, t->ink);
         char bar[160];
         snprintf(bar, sizeof(bar), T(a, "Fond d’écran %d/%d · Select : définir · Menu : options"), idx + 1, n);
@@ -21163,7 +21348,13 @@ static void draw_wallpaper_app(App *a, Gfx *g)
             gfx_blit(g, cx - cw / 2, ty, cw, chh, a->wp_thumbs[idx], WP_THUMB_W, WP_THUMB_H);
             gfx_frame(g, cx - cw / 2, ty, cw, chh, 1, selected ? ink : t->line);
         } else if (a->wallpapers[idx]) {
-            gfx_blit(g, cx - cw / 2, ty, cw, chh, a->wallpapers[idx], SCREEN_W, SCREEN_H);
+            const uint8_t *alpha = app_wallpaper_alpha(idx);
+            if (alpha) {
+                gfx_fill(g, cx - cw / 2, ty, cw, chh, t->bg);
+                gfx_blit_alpha(g, cx - cw / 2, ty, cw, chh, a->wallpapers[idx], alpha, SCREEN_W, SCREEN_H);
+            } else {
+                gfx_blit(g, cx - cw / 2, ty, cw, chh, a->wallpapers[idx], SCREEN_W, SCREEN_H);
+            }
             gfx_frame(g, cx - cw / 2, ty, cw, chh, 1, selected ? ink : t->line);
         }
         char lbl[64];
@@ -21333,6 +21524,7 @@ static void key_snake(App *a, Key k)
                 a->sn_speed = (a->sn_speed + 1) % 3;
                 toast(a, T(a, OPT_SNAKE_SPEED[a->sn_speed]));
                 queue_action(a, "snake:speed");
+                rd_store_save(a);
             } else {
                 a->sn_menu = 0;
             }
@@ -21571,6 +21763,7 @@ static void key_sudoku(App *a, Key k)
             } else if (m == 1) {
                 a->sd_diff = (a->sd_diff + 1) % 3;
                 sudoku_new(a);
+                rd_store_save(a);
                 toast(a, T(a, OPT_SD_DIFF[a->sd_diff]));
                 queue_action(a, "sudoku:diff");
             } else if (m == 2) {
@@ -22415,6 +22608,7 @@ static void key_chess(App *a, Key k)
             a->ch_menu_sel = (a->ch_menu_sel + 1) % CH_MENU_ROWS;
         else if ((k == KEY_LEFT || k == KEY_RIGHT) && a->ch_menu_sel == 1) {
             a->ch_depth = (a->ch_depth + (k == KEY_RIGHT ? 1 : 2)) % 3;
+            rd_store_save(a);
             toast(a, T(a, OPT_CH_DIFF[a->ch_depth]));
             queue_action(a, "chess:level");
         } else if (k == KEY_BACK || k == KEY_MENU) {
@@ -22428,6 +22622,7 @@ static void key_chess(App *a, Key k)
                 toast(a, T(a, "À vous de jouer"));
             } else if (m == 1) {
                 a->ch_depth = (a->ch_depth + 1) % 3;
+                rd_store_save(a);
                 a->ch_menu = 0;
                 toast(a, T(a, OPT_CH_DIFF[a->ch_depth]));
                 queue_action(a, "chess:level");
@@ -22438,6 +22633,7 @@ static void key_chess(App *a, Key k)
                 }
             } else if (m == 3) {
                 a->ch_show_moves = !a->ch_show_moves;
+                rd_store_save(a);
                 a->ch_menu = 0;
                 toast(a, T(a, a->ch_show_moves ? "Coups légaux affichés" : "Coups légaux masqués"));
                 queue_action(a, "chess:moves");
@@ -22747,7 +22943,16 @@ static void draw_sleep(App *a, Gfx *g)
     if (!drew_cover) {
         int has_wp = a->wp_index >= 0 && a->wp_index < a->n_wallpapers && a->wallpapers[a->wp_index] != NULL;
         if (has_wp) {
-            gfx_blit(g, 0, 0, SCREEN_W, SCREEN_H, a->wallpapers[a->wp_index], SCREEN_W, SCREEN_H);
+            const uint8_t *alpha = app_wallpaper_alpha(a->wp_index);
+            if (alpha && a->sleeping && a->open == OPEN_BOOK && a->rd_book_idx >= 0) {
+                /* Transparent wallpaper: the page of the open book stays visible behind the drawing. */
+                draw_status(a, g);
+                draw_reader(a, g);
+            }
+            if (alpha)
+                gfx_blit_alpha(g, 0, 0, SCREEN_W, SCREEN_H, a->wallpapers[a->wp_index], alpha, SCREEN_W, SCREEN_H);
+            else
+                gfx_blit(g, 0, 0, SCREEN_W, SCREEN_H, a->wallpapers[a->wp_index], SCREEN_W, SCREEN_H);
         } else {
             int w = gfx_text_w(g, F_SERIF, 34, T(a, "Veille"));
             gfx_text(g, F_SERIF, 34, (SCREEN_W - w) / 2, 390, t->ink, T(a, "Veille"));

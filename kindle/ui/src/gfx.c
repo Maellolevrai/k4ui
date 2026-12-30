@@ -247,6 +247,36 @@ void gfx_blit(Gfx *g, int x, int y, int w, int h, const uint8_t *src, int src_w,
     }
 }
 
+void gfx_blit_alpha(Gfx *g, int x, int y, int w, int h, const uint8_t *src, const uint8_t *alpha, int src_w,
+                    int src_h)
+{
+    if (!src || !alpha || src_w <= 0 || src_h <= 0 || w <= 0 || h <= 0)
+        return;
+    for (int row = 0; row < h; row++) {
+        int dy = y + row;
+        if (dy < 0 || dy >= SCREEN_H)
+            continue;
+        int sy = row * src_h / h;
+        const uint8_t *srow = src + (size_t)sy * (size_t)src_w;
+        const uint8_t *arow = alpha + (size_t)sy * (size_t)src_w;
+        uint8_t *drow = g->px + (size_t)dy * SCREEN_W;
+        for (int col = 0; col < w; col++) {
+            int dx = x + col;
+            if (dx < 0 || dx >= SCREEN_W)
+                continue;
+            int sx = col * src_w / w;
+            int a = arow[sx];
+            if (a <= 0)
+                continue;
+            if (a >= 255) {
+                drow[dx] = srow[sx];
+                continue;
+            }
+            drow[dx] = (uint8_t)((drow[dx] * (255 - a) + srow[sx] * a + 127) / 255);
+        }
+    }
+}
+
 /* UTF-8 decoding (one code point, pointer advanced). */
 static uint32_t next_cp(const char **p)
 {

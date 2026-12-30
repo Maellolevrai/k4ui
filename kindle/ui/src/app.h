@@ -7,9 +7,9 @@
 
 #include "gfx.h"
 
-#define K4UI_VERSION "1.3.0"
+#define K4UI_VERSION "1.3.1"
 #define MAX_BOOKS 96
-#define MAX_WALLPAPERS 64
+#define MAX_WALLPAPERS 96
 #define WP_THUMB_W 123
 #define WP_THUMB_H 164
 
@@ -137,6 +137,9 @@ int app_wallpaper_find(const char *name);
 int app_wallpaper_import(const char *name);
 int app_wallpaper_delete(int index);
 int app_wallpapers_reload(const uint8_t **out, const uint8_t **thumbs, int max);
+/* Alpha plane of a wallpaper with transparent pixels (600x800), or NULL when
+ * the image is opaque. Only the currently loaded wallpaper has one on Kindle. */
+const uint8_t *app_wallpaper_alpha(int index);
 
 /* Online library (Z-Library API) and downloaded books. */
 /* JSON request: method "GET" or "POST"; body is a form body or NULL; cookies
