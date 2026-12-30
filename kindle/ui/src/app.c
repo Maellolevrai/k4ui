@@ -379,6 +379,7 @@ struct App {
     int n_folders;
     uint8_t book_folders[MAX_BOOKS];
     int lib_folder;      /* folder shown in Mes livres, -1 = the library list */
+    char lib_query[48];  /* Mes livres search text, "" = no search */
     int folder_target;   /* folder edited in the checklist or renamed, -1 = none */
     uint8_t folder_marks[MAX_BOOKS]; /* books ticked in the folder checklist */
     int folder_book;     /* book edited in the folder picker, -1 = none */
@@ -794,6 +795,7 @@ static void reset_page(App *a)
     a->confirm_book = -1;
     a->sub = SUB_NONE;
     a->lib_folder = -1;    /* Mes livres opens on the library list */
+    a->lib_query[0] = '\0';
     a->folder_target = -1;
     a->folder_book = -1;
     a->wg_menu_kind = -1;
@@ -891,6 +893,7 @@ static int compare_indices(const void *pa, const void *pb)
 
 /* Books shown by the library page, after the sort and the library filters. */
 static int build_book_list(App *a, int *out);
+static int lib_nf(const App *a);
 static int books_vis(const App *a);
 static void library_clamp(App *a);
 static void menu_close(App *a);
@@ -901,10 +904,10 @@ static Book *selected_book(App *a)
 {
     int list[MAX_BOOKS];
     int n = build_book_list(a, list);
-    int nf = a->lib_folder >= 0 ? 0 : a->n_folders;
-    if (n <= 0 || a->sel < nf || a->sel >= nf + n)
+    int nf = lib_nf(a);
+    if (n <= 0 || a->sel < 1 + nf || a->sel >= 1 + nf + n)
         return NULL;
-    return &a->books[list[a->sel - nf]];
+    return &a->books[list[a->sel - 1 - nf]];
 }
 
 /* ---- settings: categories, rows and their state ---- */
@@ -1376,21 +1379,47 @@ static const char *T(const App *a, const char *fr)
 
 static int set_base(int cat);
 
+/* Case-insensitive substring test used by the Mes livres search. */
+static int lib_has_ci(const char *hay, const char *needle)
+{
+    if (!needle[0])
+        return 1;
+    size_t nl = strlen(needle);
+    for (const char *p = hay; *p; p++) {
+        size_t i = 0;
+        while (i < nl && p[i] &&
+               tolower((unsigned char)p[i]) == tolower((unsigned char)needle[i]))
+            i++;
+        if (i == nl)
+            return 1;
+    }
+    return 0;
+}
+
+/* Folder rows above the books: none inside a folder and none during a search. */
+static int lib_nf(const App *a)
+{
+    return (a->lib_folder >= 0 || a->lib_query[0]) ? 0 : a->n_folders;
+}
+
 static int build_book_list(App *a, int *out)
 {
     int n = 0;
     int flt = SV(a, CAT_LIBRARY, L_FILTER);
     int show_done = SV(a, CAT_LIBRARY, L_DONE);
     int show_unread = SV(a, CAT_LIBRARY, L_UNREAD);
+    int searching = a->lib_query[0] != 0;
     for (int i = 0; i < a->m.nbooks; i++) {
         int bi = a->order[i];
         const Book *b = &a->books[bi];
         if (a->lib_folder >= 0) {
             if (!((a->book_folders[bi] >> a->lib_folder) & 1))
                 continue; /* folder view: only the books inside */
-        } else if (a->book_folders[bi]) {
+        } else if (!searching && a->book_folders[bi]) {
             continue; /* filed books show inside their folders, not in the library list */
         }
+        if (searching && !lib_has_ci(b->title, a->lib_query) && !lib_has_ci(b->author, a->lib_query))
+            continue; /* search on the title and the author */
         if (flt == 1 && b->progress != 0)
             continue;
         if (flt == 2 && b->progress < 100)
@@ -1599,6 +1628,7 @@ static void folder_save(App *a)
     queue_action(a, msg);
     toast(a, T(a, "Dossier enregistr\xC3\xA9"));
     a->folder_target = -1;
+    rd_store_save(a); /* folder placement is saved in the store */
 }
 
 /* Opens the folder picker of a book ("Ajouter au dossier"): Select ticks a folder. */
@@ -1635,6 +1665,7 @@ static void book_folders_save(App *a)
     a->book_folders[bi] = after;
     if (after == before)
         return;
+    rd_store_save(a); /* folder placement is saved in the store */
     char title[96];
     snprintf(title, sizeof(title), "%s", a->books[bi].title);
     int count = 0;
@@ -2511,10 +2542,14 @@ static void act_open(App *a)
 /* Opens the selected item of Mes livres: a folder row or a book. */
 static void library_open_sel(App *a)
 {
-    int nf = a->lib_folder >= 0 ? 0 : a->n_folders;
+    int nf = lib_nf(a);
     menu_close(a);
-    if (a->sel >= 0 && a->sel < nf) {
-        a->lib_folder = a->sel;
+    if (a->sel == 0) {
+        kbd_open(a, 22); /* search bar: type a title or an author */
+        return;
+    }
+    if (a->sel > 0 && a->sel <= nf) {
+        a->lib_folder = a->sel - 1;
         a->sel = 0;
         a->scroll = 0;
         return;
@@ -2550,30 +2585,30 @@ static void library_clamp(App *a)
 {
     int list[MAX_BOOKS];
     int n = build_book_list(a, list);
-    int nf = a->lib_folder >= 0 ? 0 : a->n_folders;
-    int total = nf + n;
-    if (total <= 0) {
+    int nf = lib_nf(a);
+    int total = 1 + nf + n; /* row 0 is the search bar */
+    if (a->sel < 0)
         a->sel = 0;
-        a->scroll = 0;
-        return;
-    }
+    if (a->sel >= total)
+        a->sel = total - 1;
     if (SV(a, CAT_LIBRARY, L_LAYOUT) == 1) {
-        if (a->sel < 0)
-            a->sel = 0;
-        if (a->sel >= total)
-            a->sel = total - 1;
-        if (a->sel < nf) {
+        if (a->sel <= nf) {
             a->scroll = 0;
             return;
         }
         int cols = BOOKS_GRID_COLS;
-        int frow = grid_frow((n + cols - 1) / cols, grid_rows_vis(a), (a->sel - nf) / cols, a->scroll / cols);
+        int frow = grid_frow((n + cols - 1) / cols, grid_rows_vis(a), (a->sel - 1 - nf) / cols, a->scroll / cols);
         a->scroll = frow * cols;
         return;
     }
-    if (a->sel >= total)
-        a->sel = total - 1;
-    move_sel(&a->sel, &a->scroll, total, books_vis(a), 0);
+    if (a->sel == 0 || nf + n <= 0) {
+        a->sel = 0;
+        a->scroll = 0;
+        return;
+    }
+    int item = a->sel - 1;
+    move_sel(&item, &a->scroll, nf + n, books_vis(a), 0);
+    a->sel = item + 1;
 }
 
 /* Keeps the selection on a book of the list, else on the nearest visible row. */
@@ -2581,10 +2616,10 @@ static void library_select_book(App *a, int bi)
 {
     int list[MAX_BOOKS];
     int n = build_book_list(a, list);
-    int nf = a->lib_folder >= 0 ? 0 : a->n_folders;
+    int nf = lib_nf(a);
     for (int i = 0; i < n; i++)
         if (list[i] == bi) {
-            a->sel = nf + i;
+            a->sel = 1 + nf + i;
             break;
         }
     library_clamp(a);
@@ -2974,7 +3009,7 @@ static int menu_item_count(const App *a)
     case MCTX_FOLDER:
         return 7;
     case MCTX_BOOK:
-        return 10;
+        return 11;
     case MCTX_LIBRARY:
         return 2;
     case MCTX_APPS:
@@ -2992,7 +3027,7 @@ static const char *menu_item(const App *a, int i)
         "Dissocier le dossier", "Supprimer", "Renommer", "Cr\xC3\xA9" "er un dossier",
     };
     static const char *const BOOK[] = {
-        "Personnaliser", "Ouvrir", "Renommer", "Ajouter au dossier", "Favori", "Note",
+        "Personnaliser", "Ouvrir", "Renommer", "Modifier l’auteur", "Ajouter au dossier", "Favori", "Note",
         "Marquer comme lu", "Marquer comme non lu", "Supprimer le livre", "Cr\xC3\xA9" "er un dossier",
     };
     static const char *const LIBRARY[] = {
@@ -3046,6 +3081,7 @@ static void key_menu_folder(App *a, int choice)
         break;
     case 3: /* Dissocier le dossier: every book leaves, the folder stays */
         folder_dissociate(a, fi);
+        rd_store_save(a);
         snprintf(msg, sizeof(msg), "folder-dissociate:%s", name);
         queue_action(a, msg);
         toast(a, T(a, "Dossier dissoci\xC3\xA9"));
@@ -3053,11 +3089,12 @@ static void key_menu_folder(App *a, int choice)
         break;
     case 4: /* Supprimer: the books leave the folder and the folder is deleted */
         folder_remove(a, fi);
+        rd_store_save(a);
         snprintf(msg, sizeof(msg), "folder-delete:%s", name);
         queue_action(a, msg);
         toast(a, T(a, "Dossier supprim\xC3\xA9"));
-        if (a->lib_folder < 0 && a->n_folders > 0 && a->sel >= a->n_folders)
-            a->sel = a->n_folders - 1; /* deleted the last folder: stay on the one above */
+        if (a->lib_folder < 0 && a->n_folders > 0 && a->sel > a->n_folders)
+            a->sel = a->n_folders; /* deleted the last folder: stay on the one above */
         library_clamp(a);
         break;
     case 5: /* Renommer */
@@ -3077,11 +3114,11 @@ static void key_menu_book(App *a, int choice)
         menu_close(a);
         return;
     }
-    if (choice == 4 || choice == 5) {
+    if (choice == 5 || choice == 6) {
         /* Favorite and star rating: the menu stays open so both can be set in a row. */
         Book *b = &a->books[bi];
         char msg[ACTION_LEN];
-        if (choice == 4) {
+        if (choice == 5) {
             b->favorite = !b->favorite;
             snprintf(msg, sizeof(msg), "book-favorite:%s:%s", b->title, b->favorite ? "on" : "off");
             queue_action(a, msg);
@@ -3115,20 +3152,24 @@ static void key_menu_book(App *a, int choice)
         a->rename_book = bi;
         kbd_open(a, 20);
         break;
-    case 3: /* Ajouter au dossier: tick one or more folders */
+    case 3: /* Modifier l’auteur : nom affiché seulement, le fichier n’est pas touché */
+        a->rename_book = bi;
+        kbd_open(a, 21);
+        break;
+    case 4: /* Ajouter au dossier: tick one or more folders */
         book_folders_open(a, bi);
         break;
-    case 8: /* Supprimer le livre: a warning asks for confirmation first */
+    case 9: /* Supprimer le livre: a warning asks for confirmation first */
         a->confirm = 1;
         a->confirm_sel = 0;
         a->confirm_book = bi;
         a->toast[0] = '\0';
         a->toast_until = 0;
         break;
-    case 6: /* Marquer comme lu */
+    case 7: /* Marquer comme lu */
         mark_book(a, bi, 100, "Marqu\xC3\xA9 comme lu");
         break;
-    case 7: /* Marquer comme non lu */
+    case 8: /* Marquer comme non lu */
         mark_book(a, bi, 0, "Marqu\xC3\xA9 comme non lu");
         break;
     default: /* Cr\xC3\xA9" "er un dossier */
@@ -3259,21 +3300,18 @@ static void library_menu_open(App *a)
 {
     int list[MAX_BOOKS];
     int n = build_book_list(a, list);
-    int nf = a->lib_folder >= 0 ? 0 : a->n_folders;
-    int total = nf + n;
-    if (total <= 0) {
-        if (a->lib_folder >= 0)
-            menu_open_folder(a, a->lib_folder); /* empty folder: folder options */
-        else
-            menu_open_library(a); /* empty library: Personnaliser, Cr\xC3\xA9" "er un dossier */
-        return;
-    }
+    int nf = lib_nf(a);
+    int total = 1 + nf + n; /* row 0 is the search bar */
     if (a->sel < 0 || a->sel >= total)
         a->sel = 0;
-    if (a->sel < nf)
-        menu_open_folder(a, a->sel);
+    if (a->sel == 0 && a->lib_folder >= 0 && n == 0)
+        menu_open_folder(a, a->lib_folder); /* empty folder: folder options */
+    else if (a->sel == 0)
+        menu_open_library(a); /* search bar or empty library: library options */
+    else if (a->sel <= nf)
+        menu_open_folder(a, a->sel - 1);
     else
-        menu_open_book(a, list[a->sel - nf]);
+        menu_open_book(a, list[a->sel - 1 - nf]);
 }
 
 /* Opens the agenda or the tasks as an app: full screen, Back brings the page back. */
@@ -4148,7 +4186,7 @@ static void key_folder_books(App *a, Key k)
         if (a->lib_folder >= 0)
             a->sel = 0; /* back inside the open folder */
         else if (fi >= 0 && fi < a->n_folders)
-            a->sel = fi; /* back on the folder row */
+            a->sel = 1 + fi; /* back on the folder row, after the search bar */
         a->scroll = 0;
         library_clamp(a);
     }
@@ -4157,7 +4195,11 @@ static void key_folder_books(App *a, Key k)
 /* Back on Mes livres: closes the folder view first, then returns to Home. */
 static void library_back(App *a)
 {
-    if (a->lib_folder >= 0) {
+    if (a->lib_query[0]) {
+        a->lib_query[0] = '\0'; /* Back first clears the search */
+        a->sel = 0;
+        a->scroll = 0;
+    } else if (a->lib_folder >= 0) {
         a->lib_folder = -1; /* folder view -> all books */
         a->sel = 0;
         a->scroll = 0;
@@ -4172,29 +4214,35 @@ static void key_books(App *a, Key k)
     int n = build_book_list(a, list);
     int vis = books_vis(a);
     int grid = SV(a, CAT_LIBRARY, L_LAYOUT) == 1;
-    int nf = a->lib_folder >= 0 ? 0 : a->n_folders;
-    int total = nf + n;
+    int nf = lib_nf(a);
+    int total = 1 + nf + n; /* row 0 is the search bar, then folders and books */
 
-    if (total <= 0) {
-        a->sel = 0;
-        a->scroll = 0;
-        if (k == KEY_BACK)
-            library_back(a);
-        else if (k == KEY_MENU)
-            library_menu_open(a); /* folder or library options */
-        return;
-    }
     if (a->sel < 0)
         a->sel = 0;
     if (a->sel >= total)
         a->sel = total - 1;
 
     if (!grid) {
-        /* List: folder rows first, then the files of the library list. */
+        /* List: the search bar is row 0, then folder rows and the books. */
+        int nitems = nf + n;
         if (k == KEY_UP) {
-            move_sel(&a->sel, &a->scroll, total, vis, -1);
+            if (a->sel == 1) {
+                a->sel = 0; /* up from the first row: search bar */
+                a->scroll = 0;
+            } else if (a->sel > 1) {
+                int item = a->sel - 1;
+                move_sel(&item, &a->scroll, nitems, vis, -1);
+                a->sel = item + 1;
+            }
         } else if (k == KEY_DOWN) {
-            move_sel(&a->sel, &a->scroll, total, vis, 1);
+            if (a->sel == 0) {
+                if (nitems > 0)
+                    a->sel = 1;
+            } else {
+                int item = a->sel - 1;
+                move_sel(&item, &a->scroll, nitems, vis, 1);
+                a->sel = item + 1;
+            }
         } else if (k == KEY_SELECT) {
             library_open_sel(a);
         } else if (k == KEY_MENU) {
@@ -4205,23 +4253,39 @@ static void key_books(App *a, Key k)
         return;
     }
 
-    /* Grid: folder rows on top, then three columns of covers. */
-    if (a->sel < nf) {
-        /* Folder rows span the whole width. */
-        if (k == KEY_UP) {
-            if (a->sel > 0)
-                a->sel--;
-        } else if (k == KEY_DOWN) {
-            if (a->sel + 1 < nf)
-                a->sel++;
+    /* Grid: search bar on top, then folder rows, then three columns of covers. */
+    if (a->sel == 0) {
+        if (k == KEY_DOWN) {
+            if (nf > 0)
+                a->sel = 1;
             else if (n > 0) {
-                a->sel = nf; /* first book of the grid */
+                a->sel = 1 + nf; /* first book of the grid */
                 a->scroll = 0;
             }
         } else if (k == KEY_SELECT) {
             library_open_sel(a);
         } else if (k == KEY_MENU) {
-            menu_open_folder(a, a->sel);
+            library_menu_open(a);
+        } else if (k == KEY_BACK) {
+            library_back(a);
+        }
+        return;
+    }
+    if (a->sel <= nf) {
+        /* Folder rows span the whole width. */
+        if (k == KEY_UP) {
+            a->sel--;
+        } else if (k == KEY_DOWN) {
+            if (a->sel < nf)
+                a->sel++;
+            else if (n > 0) {
+                a->sel = 1 + nf; /* first book of the grid */
+                a->scroll = 0;
+            }
+        } else if (k == KEY_SELECT) {
+            library_open_sel(a);
+        } else if (k == KEY_MENU) {
+            menu_open_folder(a, a->sel - 1);
         } else if (k == KEY_BACK) {
             library_back(a);
         }
@@ -4230,7 +4294,9 @@ static void key_books(App *a, Key k)
 
     /* A book cell is selected: all four arrows move on the grid. */
     int cols = BOOKS_GRID_COLS;
-    int bi = a->sel - nf;
+    int bi = a->sel - 1 - nf;
+    if (bi < 0)
+        bi = 0;
     if (bi >= n)
         bi = n - 1;
     int row = bi / cols;
@@ -4250,7 +4316,11 @@ static void key_books(App *a, Key k)
         else if (frow > 0) {
             bi = (frow - 1) * cols + col; /* scroll up one row */
         } else if (nf > 0) {
-            a->sel = nf - 1; /* top of the grid -> last folder row */
+            a->sel = nf; /* top of the grid -> last folder row */
+            return;
+        } else {
+            a->sel = 0; /* top of the grid -> search bar */
+            a->scroll = 0;
             return;
         }
     } else if (k == KEY_DOWN) {
@@ -4269,7 +4339,7 @@ static void key_books(App *a, Key k)
         library_back(a);
         return;
     }
-    a->sel = nf + bi;
+    a->sel = 1 + nf + bi;
     /* Keep the selected row visible, with the scroll on a row boundary. */
     frow = grid_frow(last_row, rows_vis, bi / cols, a->scroll / cols);
     a->scroll = frow * cols;
@@ -5586,6 +5656,12 @@ static void kbd_open(App *a, int target)
         int bi = a->rename_book;
         snprintf(a->kbd_buf, sizeof(a->kbd_buf), "%s", bi >= 0 && bi < a->m.nbooks ? a->books[bi].title : "");
     }
+    else if (target == 21) {
+        int bi = a->rename_book;
+        snprintf(a->kbd_buf, sizeof(a->kbd_buf), "%s", bi >= 0 && bi < a->m.nbooks ? a->books[bi].author : "");
+    }
+    else if (target == 22)
+        snprintf(a->kbd_buf, sizeof(a->kbd_buf), "%s", a->lib_query);
     else if ((target >= 4 && target <= 6) || (target >= 8 && target <= 19))
         a->kbd_buf[0] = '\0';
     else if (a->folder_target >= 0)
@@ -5799,6 +5875,34 @@ static void kbd_commit(App *a)
                     library_clamp(a);
             }
         }
+    } else if (a->kbd_target == 21) {
+        /* Author of a book: only the display name changes, the file is not touched. */
+        int bi = a->rename_book;
+        char author[64];
+        snprintf(author, sizeof(author), "%s", a->kbd_buf);
+        trim_spaces(author);
+        if (bi >= 0 && bi < a->m.nbooks) {
+            if (!author[0]) {
+                toast(a, T(a, "Auteur vide"));
+            } else {
+                snprintf(a->books[bi].author, sizeof(a->books[bi].author), "%s", author);
+                rebuild_order(a);
+                rd_store_save(a);
+                toast(a, T(a, "Auteur modifi\xC3\xA9"));
+                if (a->tab == TAB_BOOKS && a->sub == SUB_NONE)
+                    library_clamp(a);
+            }
+        }
+    } else if (a->kbd_target == 22) {
+        /* Mes livres search: trim the query, then show the matching books. */
+        char q[48];
+        snprintf(q, sizeof(q), "%s", a->kbd_buf);
+        trim_spaces(q);
+        snprintf(a->lib_query, sizeof(a->lib_query), "%s", q);
+        a->sel = 1; /* first result under the search bar */
+        a->scroll = 0;
+        if (a->tab == TAB_BOOKS && a->sub == SUB_NONE)
+            library_clamp(a);
     } else {
         /* Folder name: create a new folder, or rename the one being edited. The
          * books are chosen later from the folder options menu. */
@@ -5824,13 +5928,14 @@ static void kbd_commit(App *a)
             } else {
                 snprintf(a->folders[target], sizeof(a->folders[target]), "%s", name);
                 folders_resort(a);
+                rd_store_save(a); /* folder names are saved in the store */
                 snprintf(msg, sizeof(msg), "folder-rename:%s", name);
                 queue_action(a, msg);
                 toast(a, T(a, "Dossier renomm\xC3\xA9"));
                 int nfi = folder_find(a, name);
                 if (a->sub == SUB_NONE && a->tab == TAB_BOOKS) {
                     if (a->lib_folder < 0 && nfi >= 0)
-                        a->sel = nfi;
+                        a->sel = 1 + nfi;
                     library_clamp(a);
                 }
             }
@@ -5841,12 +5946,13 @@ static void kbd_commit(App *a)
             } else if (fi < 0) {
                 toast(a, T(a, "Trop de dossiers"));
             } else {
+                rd_store_save(a); /* folder names are saved in the store */
                 snprintf(msg, sizeof(msg), "folder-add:%s", name);
                 queue_action(a, msg);
                 toast(a, T(a, "Dossier cr\xC3\xA9" "\xC3\xA9"));
                 if (a->sub == SUB_NONE && a->tab == TAB_BOOKS) {
                     a->lib_folder = -1; /* back to the library list, on the new folder */
-                    a->sel = fi;
+                    a->sel = 1 + fi;
                     a->scroll = 0;
                     library_clamp(a);
                 }
@@ -5887,14 +5993,14 @@ static void key_kbd(App *a, Key k)
         a->kbd = 0; /* keyboard button held: close the keyboard */
         if (a->kbd_target == 2)
             a->folder_target = -1; /* folder rename cancelled */
-        if (a->kbd_target == 20)
+        if (a->kbd_target == 20 || a->kbd_target == 21)
             a->rename_book = -1; /* book rename cancelled */
         return;
     } else if (k == KEY_BACK) {
         a->kbd = 0;
         if (a->kbd_target == 2)
             a->folder_target = -1; /* folder rename cancelled */
-        if (a->kbd_target == 20)
+        if (a->kbd_target == 20 || a->kbd_target == 21)
             a->rename_book = -1; /* book rename cancelled */
         return;
     } else if (k == KEY_SELECT) {
@@ -7110,6 +7216,20 @@ static void rd_store_save(App *a)
         rd_buf_esc(&b, a->books[i].author);
         rd_buf_ch(&b, '\n');
     }
+    /* Library folders: each name once, then the folders of every filed book. */
+    for (int fi = 0; fi < a->n_folders && fi < MAX_FOLDERS; fi++) {
+        rd_buf_raw(&b, "F|");
+        rd_buf_esc(&b, a->folders[fi]);
+        rd_buf_ch(&b, '\n');
+    }
+    for (int i = 0; i < a->m.nbooks; i++) {
+        if (!a->books[i].file[0] || !a->book_folders[i])
+            continue;
+        rd_buf_raw(&b, "G|");
+        rd_buf_esc(&b, a->books[i].file);
+        snprintf(line, sizeof(line), "|%d\n", a->book_folders[i]);
+        rd_buf_raw(&b, line);
+    }
     /* Records below are keyed by file name, not by list index, so the reading
      * memory survives a new book, a deletion or a different sort order. */
     int lb = a->rd_last_book >= 0 && a->rd_last_book < a->m.nbooks ? a->rd_last_book : a->rd_saved_book;
@@ -7319,6 +7439,7 @@ static void rd_store_load(App *a)
         return;
     int version = 1; /* old saves had no Y line: sample books came before the downloaded ones */
     int had_c = 0;
+    int folders_seen = 0;
     int z_old[64], z_new[64], nz = 0;
     char *p = store;
     while (*p) {
@@ -7369,6 +7490,23 @@ static void rd_store_load(App *a)
                         nz++;
                     }
                 }
+            } else if (p[0] == 'F' && nf >= 2) {
+                /* Library folders saved by k4ui: the first F| line replaces the model folders. */
+                if (!folders_seen) {
+                    folders_seen = 1;
+                    a->n_folders = 0;
+                    memset(a->book_folders, 0, sizeof(a->book_folders));
+                }
+                if (a->n_folders < MAX_FOLDERS)
+                    rd_unesc(f[1], a->folders[a->n_folders++], sizeof(a->folders[0]));
+            } else if (p[0] == 'G' && nf >= 3) {
+                /* Folders of one book, keyed by its file name. */
+                char gf[256];
+                rd_unesc(f[1], gf, sizeof(gf));
+                int at = book_at_file(a, gf);
+                int mask = atoi(f[2]);
+                if (at >= 0)
+                    a->book_folders[at] = (uint8_t)(mask & ((1 << MAX_FOLDERS) - 1));
             } else if (p[0] == 'w' && nf >= 2 && !legacy) {
                 char wf[256];
                 rd_unesc(f[1], wf, sizeof(wf));
@@ -7695,6 +7833,8 @@ static void rd_store_load(App *a)
             break;
         p = e + 1;
     }
+    if (folders_seen)
+        folders_resort(a); /* folder rows and book bits stay in A-Z order */
     mstat_roll(a);
     {
         int any = 0;
@@ -8736,8 +8876,18 @@ static void draw_scrollbar(const Theme *t, Gfx *g, int scroll, int count, int vi
 static void draw_search_bar(App *a, Gfx *g, int y)
 {
     const Theme *t = theme(a);
-    gfx_frame(g, 24, y, 552, 42, 2, t->sub);
-    gfx_text(g, F_REG, 17, 42, y + 28, t->muted, T(a, "Rechercher\xE2\x80\xA6"));
+    int sel = a->sel == 0; /* row 0 of Mes livres */
+    uint8_t bg = sel ? t->sel_bg : t->bg;
+    uint8_t ink = sel ? t->sel_ink : t->ink;
+    gfx_fill(g, 24, y, 552, 42, bg);
+    gfx_frame(g, 24, y, 552, 42, 2, sel ? t->sel_ink : t->sub);
+    if (a->lib_query[0]) {
+        char line[96];
+        snprintf(line, sizeof(line), "%s : %s", T(a, "Recherche"), a->lib_query);
+        gfx_text_ellipsis(g, F_BOLD, 17, 42, y + 28, 516, ink, line);
+    } else {
+        gfx_text(g, F_REG, 17, 42, y + 28, sel ? t->sel_sub : t->muted, T(a, "Rechercher\xE2\x80\xA6"));
+    }
 }
 
 /* Filled rounded rectangle: outer shape in 'stroke', inner shape in 'fill'. */
@@ -9917,8 +10067,8 @@ static void draw_books(App *a, Gfx *g)
     int n = build_book_list(a, list);
     int vis = books_vis(a);
     int grid = SV(a, CAT_LIBRARY, L_LAYOUT) == 1;
-    int nf = a->lib_folder >= 0 ? 0 : a->n_folders;
-    int total = nf + n;
+    int nf = lib_nf(a);
+    int nitems = nf + n; /* folders, then books; the search bar is row 0 */
 
     int flt = SV(a, CAT_LIBRARY, L_FILTER);
     if (a->lib_folder >= 0) {
@@ -9926,7 +10076,9 @@ static void draw_books(App *a, Gfx *g)
         snprintf(sub, sizeof(sub), "%d %s", n, T(a, n > 1 ? "livres" : "livre"));
         draw_heading_raw(a, g, folder_name(a, a->lib_folder), sub, 340);
     } else {
-        if (flt > 0 && flt < (int)N_ITEMS(OPT_FILTER))
+        if (a->lib_query[0])
+            snprintf(sub, sizeof(sub), "%d %s \xC2\xB7 %s", n, T(a, n > 1 ? "livres" : "livre"), T(a, "Recherche"));
+        else if (flt > 0 && flt < (int)N_ITEMS(OPT_FILTER))
             snprintf(sub, sizeof(sub), "%d %s \xC2\xB7 %s", n, T(a, n > 1 ? "livres" : "livre"),
                      T(a, OPT_FILTER[flt]));
         else
@@ -9936,11 +10088,8 @@ static void draw_books(App *a, Gfx *g)
     draw_menu_link(a, g, MENU_LINK_Y);
 
     gfx_fill(g, 0, CONTENT_TOP, SCREEN_W, CONTENT_H, t->bg);
-    int top = CONTENT_TOP;
-    if (SV(a, CAT_LIBRARY, L_ADVSEARCH)) {
-        draw_search_bar(a, g, CONTENT_TOP + 4);
-        top = CONTENT_TOP + 54;
-    }
+    draw_search_bar(a, g, CONTENT_TOP + 4); /* always available on Mes livres */
+    int top = CONTENT_TOP + 54;
     if (SV(a, CAT_LIBRARY, L_HISTORY)) {
         const char *last = "";
         if (a->rd_saved_book >= 0 && a->rd_saved_book < a->m.nbooks)
@@ -9957,9 +10106,15 @@ static void draw_books(App *a, Gfx *g)
         gfx_text_ellipsis(g, F_REG, 15, 24, top + 20, 552, t->sub, line);
         top += 32;
     }
-    if (total == 0) {
-        gfx_text(g, F_REG, 18, 28, top + 50, t->sub,
-                 T(a, a->lib_folder >= 0 ? "Aucun livre dans ce dossier." : "Aucun livre trouv\xC3\xA9 dans documents."));
+    if (nitems == 0) {
+        const char *msg;
+        if (a->lib_query[0])
+            msg = T(a, "Aucun livre trouv\xC3\xA9.");
+        else if (a->lib_folder >= 0)
+            msg = T(a, "Aucun livre dans ce dossier.");
+        else
+            msg = T(a, "Aucun livre trouv\xC3\xA9 dans documents.");
+        gfx_text(g, F_REG, 18, 28, top + 50, t->sub, msg);
         return;
     }
 
@@ -9972,7 +10127,7 @@ static void draw_books(App *a, Gfx *g)
             /* Compact folder rows when there are many, so the grid keeps room. */
             int frh = nf > 4 ? 44 : FOLDER_ROW_H;
             for (int i = 0; i < nf; i++)
-                draw_folder_row(a, g, top + i * frh, frh, a->folders[i], folder_book_count(a, i), i == a->sel);
+                draw_folder_row(a, g, top + i * frh, frh, a->folders[i], folder_book_count(a, i), a->sel == 1 + i);
             gtop = top + nf * frh;
         }
         int rows = (vis + cols - 1) / cols;
@@ -9992,7 +10147,7 @@ static void draw_books(App *a, Gfx *g)
             int r = cell / cols, c = cell % cols;
             int cx = c * cell_w + cell_w / 2;
             int cy = gtop + r * cell_h;
-            int selected = a->sel == nf + idx;
+            int selected = a->sel == 1 + nf + idx;
             uint8_t bg = selected ? t->sel_bg : t->bg;
             uint8_t ink = selected ? t->sel_ink : t->ink;
             uint8_t subc = selected ? t->sel_sub : t->sub;
@@ -10025,15 +10180,16 @@ static void draw_books(App *a, Gfx *g)
     int row_h = (bottom - top) / fit;
     for (int row = 0; row < fit; row++) {
         int idx = a->scroll + row;
-        if (idx >= total)
+        if (idx >= nitems)
             break;
         int y = top + row * row_h;
+        int selrow = a->sel == 1 + idx;
         if (idx < nf)
-            draw_folder_row(a, g, y, row_h, a->folders[idx], folder_book_count(a, idx), idx == a->sel);
+            draw_folder_row(a, g, y, row_h, a->folders[idx], folder_book_count(a, idx), selrow);
         else
-            draw_book_row(a, g, y, row_h, &a->books[list[idx - nf]], idx == a->sel);
+            draw_book_row(a, g, y, row_h, &a->books[list[idx - nf]], selrow);
     }
-    draw_scrollbar(t, g, a->scroll, total, fit, top, bottom);
+    draw_scrollbar(t, g, a->scroll, nitems, fit, top, bottom);
 }
 
 /* Mes livres customization menu: duration, covers, layout, sort and filter. */
@@ -12905,12 +13061,12 @@ static void draw_menu(App *a, Gfx *g)
         uint8_t ink = sel ? t->sel_ink : t->ink;
         uint8_t subc = sel ? t->sel_sub : t->sub;
         int lmax = w - 48;
-        if (a->menu_ctx == MCTX_BOOK && i == 4) {
+        if (a->menu_ctx == MCTX_BOOK && i == 5) {
             const char *v = T(a, a->books[a->menu_book].favorite ? "Oui" : "Non");
             int vw = gfx_text_w(g, F_REG, 17, v);
             gfx_text(g, F_REG, 17, x + w - 24 - vw, iy + 33, subc, v);
             lmax -= vw + 16;
-        } else if (a->menu_ctx == MCTX_BOOK && i == 5) {
+        } else if (a->menu_ctx == MCTX_BOOK && i == 6) {
             int sw = 4 * 15 + 2 * 5;
             draw_stars(g, x + w - 24 - sw, iy + item_h / 2, a->books[a->menu_book].rating, 5, 15, ink,
                        sel ? t->sel_bg : t->bg);
@@ -13135,6 +13291,8 @@ static void draw_kbd(App *a, Gfx *g)
                      a->kbd_target == 14 ? "Titre de l’événement" :
                      a->kbd_target == 15 ? "Titre de la tâche" :
                      a->kbd_target == 20 ? "Titre du livre" :
+                     a->kbd_target == 21 ? "Nom de l’auteur" :
+                     a->kbd_target == 22 ? "Rechercher un livre" :
                                            "Nom du dossier"));
     gfx_frame(g, 20, 478, 560, 40, 2, t->ink);
     char shown[100];

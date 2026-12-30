@@ -20,8 +20,13 @@ k4ui utilise aussi les polices et le certificat HTTPS fournis par **KOReader**.
 **Mes livres**
 - Affiche les livres de `/mnt/us/documents` (sous-dossiers compris) et ceux téléchargés
   par k4ui.
-- Dossiers, favoris, notes, tri, filtres, couvertures, renommage, « marquer comme lu /
-  non lu ».
+- Recherche par titre ou auteur : la barre en haut de la liste ouvre le clavier
+  (Retour efface la recherche).
+- Dossiers : créer, renommer, supprimer et choisir, livre par livre, les dossiers où
+  il figure (Menu → Ajouter au dossier). Les dossiers et leur contenu sont enregistrés
+  et restent après un redémarrage.
+- Favoris, notes, tri, filtres, couvertures, renommage du titre et de l'auteur
+  (Menu → Renommer / Modifier l’auteur), « marquer comme lu / non lu ».
 - k4ui ne supprime jamais un fichier de `documents/`. Le menu Supprimer n'efface que
   les livres téléchargés dans `/mnt/us/k4ui/library/`.
 

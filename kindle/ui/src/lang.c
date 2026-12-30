@@ -537,6 +537,12 @@ static const TrEntry TR[] = {
     {"Créez d’abord un dossier", "Create a folder first"},
     {"Livre ajouté au dossier", "Book added to folder"},
     {"Livre retiré du dossier", "Book removed from folder"},
+    {"Modifier l’auteur", "Edit author"},
+    {"Nom de l’auteur", "Author name"},
+    {"Auteur modifié", "Author changed"},
+    {"Auteur vide", "Empty author"},
+    {"Rechercher un livre", "Search for a book"},
+    {"Aucun livre trouvé.", "No book found."},
 
     /* App placeholder */
     {"Application", "Application"},
@@ -1510,6 +1516,13 @@ static const Tr4 T4[] = {
     {"Créez d’abord un dossier", "Crea primero una carpeta", "Erstellen Sie zuerst einen Ordner", "Crea prima una cartella", "Crie primeiro uma pasta"},
     {"Livre ajouté au dossier", "Libro añadido a la carpeta", "Buch zum Ordner hinzugefügt", "Libro aggiunto alla cartella", "Livro adicionado à pasta"},
     {"Livre retiré du dossier", "Libro quitado de la carpeta", "Buch aus dem Ordner entfernt", "Libro rimosso dalla cartella", "Livro removido da pasta"},
+    {"Modifier l’auteur", "Editar autor", "Autor bearbeiten", "Modifica autore", "Editar autor"},
+    {"Nom de l’auteur", "Nombre del autor", "Name des Autors", "Nome dell'autore", "Nome do autor"},
+    {"Auteur modifié", "Autor modificado", "Autor geändert", "Autore modificato", "Autor alterado"},
+    {"Auteur vide", "Autor vacío", "Leerer Autor", "Autore vuoto", "Autor vazio"},
+    {"Recherche", "Búsqueda", "Suche", "Ricerca", "Pesquisa"},
+    {"Rechercher un livre", "Buscar un libro", "Buch suchen", "Cerca un libro", "Pesquisar um livro"},
+    {"Aucun livre trouvé.", "Ningún libro encontrado.", "Kein Buch gefunden.", "Nessun libro trovato.", "Nenhum livro encontrado."},
     /* Keyboard */
     {"Maj", "Mayús", "Umschalt", "Maiusc", "Shift"},
     {"Espace", "Espacio", "Leertaste", "Spazio", "Espaço"},
